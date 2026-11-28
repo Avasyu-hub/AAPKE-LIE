@@ -1,4 +1,4 @@
-# 🤝 Aapke Liye (आपके लिए) — Final Local Version
+# 🤝 Aapke Liye (आपके लिए) — Final Local Version.
 
 This folder is the complete Aapke Liye app: a **FastAPI backend** (Firebase Firestore + Google Gemini) and a **React frontend**, connected through environment variables. It runs on your own computer, and can be put online on **Render** (see *Deploy on Render* below).
 
