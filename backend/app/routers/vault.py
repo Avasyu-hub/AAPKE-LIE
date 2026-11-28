@@ -1,9 +1,11 @@
 """
 Household Document Vault & DigiLocker Integration Router
 """
+import secrets
+import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -18,10 +20,12 @@ def _get_household_with_auth(household_id: str, x_household_token: Optional[str]
     hh = db.get_household(household_id)
     if not hh:
         raise HTTPException(404, "Household not found")
+    # The vault's secret token is always required: knowing a household ID is not enough.
     token_hash = hh.get("token_hash")
-    if token_hash and x_household_token:
-        if not id_gen.verify_token(x_household_token, token_hash):
-            raise HTTPException(403, "Invalid household token")
+    if not x_household_token:
+        raise HTTPException(401, "Household token missing. Open your vault on the phone that created it.")
+    if not token_hash or not id_gen.verify_token(x_household_token, token_hash):
+        raise HTTPException(403, "Invalid household token")
     return hh
 
 
@@ -118,12 +122,26 @@ async def get_document_file(
 
 # --- DigiLocker Mock Consent Integration ---
 
+# one-time consent codes: code -> (household_id, expires_at)
+_CONSENT_CODES: Dict[str, Tuple[str, float]] = {}
+
+
+def _household_for_code(code: str, use_up: bool) -> str:
+    entry = _CONSENT_CODES.get(code)
+    if not entry or entry[1] < time.time():
+        _CONSENT_CODES.pop(code, None)
+        raise HTTPException(403, "This DigiLocker link has expired. Please start again from the app.")
+    if use_up:
+        _CONSENT_CODES.pop(code, None)
+    return entry[0]
+
 @router.get("/households/{household_id}/digilocker/start")
-async def start_digilocker(household_id: str):
-    hh = db.get_household(household_id)
-    if not hh:
-        raise HTTPException(404, "Household not found")
-    consent_url = f"/digilocker/consent?household_id={household_id}"
+async def start_digilocker(household_id: str, x_household_token: Optional[str] = Header(None)):
+    _get_household_with_auth(household_id, x_household_token)
+    # The consent page is opened in the browser (no headers), so it gets a one-time code instead.
+    code = secrets.token_urlsafe(24)
+    _CONSENT_CODES[code] = (household_id, time.time() + 600)
+    consent_url = f"/digilocker/consent?code={code}"
     return {
         "consent_url": consent_url,
         "banner": "DigiLocker Mock (Pre-disaster document retrieval)",
@@ -131,7 +149,8 @@ async def start_digilocker(household_id: str):
 
 
 @router.get("/digilocker/consent")
-async def digilocker_consent_page(household_id: str):
+async def digilocker_consent_page(code: str):
+    household_id = _household_for_code(code, use_up=False)
     html_content = f"""
     <!DOCTYPE html>
     <html>
@@ -153,7 +172,7 @@ async def digilocker_consent_page(household_id: str):
             <h2>Disaster Document Vault Sync</h2>
             <p>You are granting <b>Aapke Liye</b> secure permission to fetch verified demographic credentials (Aadhaar & NFSA Ration Card) directly into your disaster preparedness vault.</p>
             <p>Household ID: <code>{household_id}</code></p>
-            <a href="callback?household_id={household_id}" class="btn">Allow & Import Verified Records</a>
+            <a href="callback?code={code}" class="btn">Allow & Import Verified Records</a>
         </div>
     </body>
     </html>
@@ -162,7 +181,8 @@ async def digilocker_consent_page(household_id: str):
 
 
 @router.get("/digilocker/callback")
-async def digilocker_callback(household_id: str):
+async def digilocker_callback(code: str):
+    household_id = _household_for_code(code, use_up=True)
     hh = db.get_household(household_id)
     if not hh:
         raise HTTPException(404, "Household not found")
@@ -199,10 +219,8 @@ async def digilocker_callback(household_id: str):
 
 
 @router.post("/households/{household_id}/digilocker/mock")
-async def digilocker_mock_api(household_id: str):
-    hh = db.get_household(household_id)
-    if not hh:
-        raise HTTPException(404, "Household not found")
+async def digilocker_mock_api(household_id: str, x_household_token: Optional[str] = Header(None)):
+    hh = _get_household_with_auth(household_id, x_household_token)
 
     now_iso = datetime.now(timezone.utc).isoformat()
     sample_docs = [

@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'hero.webp', 'hero.png'],
+      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'hero.webp', 'hero.png', 'Mother_speaking_into_phone_81a00bd8.jpg'],
       manifest: {
         name: 'Aapke Liye — Disaster Relief Claim Assistant',
         short_name: 'Aapke Liye',
@@ -39,7 +39,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,json}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,json,jpg}'],
+        // sample test photos are not needed offline
+        globIgnores: ['**/test_*.jpg'],
         navigateFallback: '/index.html',
         // Backend pages (DigiLocker consent, /api/docs, files) must reach the server, not the SPA shell.
         navigateFallbackDenylist: [/^\/api\//, /^\/storage\//],

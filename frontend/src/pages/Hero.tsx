@@ -49,6 +49,17 @@ export const Hero: React.FC = () => {
         >
           <img
             src="/Mother_speaking_into_phone_81a00bd8.jpg"
+            onError={(e) => {
+              // No internet when the page loaded: try again as soon as we are back online.
+              const img = e.currentTarget;
+              window.addEventListener(
+                'online',
+                () => {
+                  img.src = `/Mother_speaking_into_phone_81a00bd8.jpg?retry=${Date.now()}`;
+                },
+                { once: true }
+              );
+            }}
             alt={t('hero.altHero', 'A mother speaking into the Aapke Liye app beside her flooded home')}
             style={{
               width: '100%',
@@ -354,7 +365,7 @@ export const Hero: React.FC = () => {
             </div>
           </div>
 
-          {/* Right side info: Gemini-powered claims for disaster-hit families · See how it works */}
+          {/* Right side info: AI-assisted claims for disaster-hit families · See how it works */}
           <div
             className="stat-strip-right"
             style={{
@@ -371,7 +382,7 @@ export const Hero: React.FC = () => {
                 color: '#000000',
               }}
             >
-              {t('stats.geminiNote', 'Gemini-powered claims for disaster-hit families')}
+              {t('stats.geminiNote', 'AI-assisted claims for disaster-hit families')}
             </span>
             <a
               href="#how-it-works"

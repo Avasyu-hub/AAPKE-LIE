@@ -129,12 +129,22 @@ export interface ReliefSummary {
   matched_schemes: string[]; // ["SDRF", "PMFBY", "PMAY-G"]
   estimate_only?: boolean; // rules still marked "sample" by Member 5
   claimed_total?: number | null; // what the person said they lost (₹); SDRF pays fixed rates
-  may_also_qualify?: Array<{
-    scheme_code: string;
-    scheme_name?: string;
-    estimated_amount?: number;
-    conditions?: string[];
-  }>;
+  may_also_qualify?: OtherScheme[];
+}
+
+/** A government or NGO scheme the family may also apply for (backend/app/schemes.py). */
+export interface OtherScheme {
+  scheme_code: string;
+  scheme_name?: string;
+  provider?: 'govt_central' | 'govt_state' | 'ngo';
+  run_by?: string;
+  description?: string; // in the claim's language
+  estimated_amount?: number | null;
+  documents?: string[];
+  documents_ready?: string[]; // already saved in the family vault
+  url?: string;
+  helpline?: string;
+  conditions?: string[];
 }
 
 export interface ClaimOut {

@@ -33,6 +33,7 @@ import {
   reverifyPhoto,
   updateFields,
   submitClaim,
+  getClaim,
   getClaimPdf,
   sendText,
   DEMO_MODE,
@@ -46,6 +47,7 @@ import {
 import { ClaimOut, Household } from '../types/api';
 import { getLocalizedSampleClaim } from '../mocks/sampleData';
 import { VoiceWaveform } from '../components/VoiceWaveform';
+import { SchemeList } from '../components/SchemeList';
 import { queueOfflineItem } from '../utils/indexedDB';
 
 const LANGUAGES = [
@@ -517,6 +519,27 @@ export const Claim: React.FC = () => {
     claim.fields.phone,
   ].filter(Boolean) as string[];
   const nextQuestion = claim.follow_up_questions[0]?.question;
+  // Only say "everything is filled" when the server really checked it. Words saved on the
+  // phone with no internet have not been understood yet, so nothing is filled.
+  const allFilled = (claim.missing_fields || []).length === 0 && !!claim.fields?.name && !String(claim.id || '').startsWith('offline-');
+
+  // When the internet comes back, the offline banner sends everything saved on the phone.
+  // Then load the claim again so this page shows what the server understood.
+  useEffect(() => {
+    const onSynced = async (e: Event) => {
+      const ids: Record<string, string> = (e as CustomEvent).detail || {};
+      if (!claim.id || DEMO_MODE) return;
+      const id = ids[claim.id] || claim.id;
+      if (id.startsWith('offline-')) return;
+      try {
+        setClaim(await getClaim(id));
+      } catch (err) {
+        console.warn('Could not reload the claim after syncing', err);
+      }
+    };
+    window.addEventListener('aapke:synced', onSynced);
+    return () => window.removeEventListener('aapke:synced', onSynced);
+  }, [claim.id]);
   const aiReply =
     DEMO_MODE || (!loading && !claim.transcript) ? null : (
       <div
@@ -556,9 +579,13 @@ export const Claim: React.FC = () => {
                   <Volume2 size={16} /> {t('common.listen', 'Listen')}
                 </button>
               </div>
-            ) : (
+            ) : allFilled ? (
               <span style={{ fontWeight: 800, color: 'var(--leaf)' }}>
                 {t('claim.allFilled', 'Everything needed is filled. You can add photos now.')}
+              </span>
+            ) : (
+              <span style={{ fontWeight: 800, color: 'var(--accent)' }}>
+                {t('claim.waitingForInternet', 'Saved on your phone. We will read what you said as soon as the internet is back.')}
               </span>
             )}
             <p style={{ margin: '8px 0 0 0', fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 600 }}>
@@ -874,7 +901,7 @@ export const Claim: React.FC = () => {
             }}
           >
             <Volume2 size={18} style={{ color: 'var(--accent)' }} />
-            <span>🔊 {t('claim.listenInstructions', 'Listen to spoken instructions')}</span>
+            <span>{t('claim.listenInstructions', 'Listen to spoken instructions')}</span>
           </button>
 
           {/* Huge Round ORANGE Record Button */}
@@ -964,7 +991,7 @@ export const Claim: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
                 <Sparkles size={18} style={{ color: 'var(--accent)' }} />
                 <strong style={{ color: 'var(--text)', fontSize: '1rem', fontWeight: 800 }}>
-                  {t('claim.transcriptHeader', 'What Gemini Heard (Transcribed):')}
+                  {t('claim.transcriptHeader', 'What we heard:')}
                 </strong>
               </div>
               <p style={{ margin: 0, fontStyle: 'italic', color: 'var(--text-muted)', fontSize: '0.98rem', fontWeight: 600 }}>
@@ -1030,7 +1057,7 @@ export const Claim: React.FC = () => {
           <p style={{ color: 'var(--text-muted)', marginBottom: '24px', fontSize: 'clamp(0.96rem, 1.1vw, 1.05rem)', fontWeight: 600 }}>
             {t(
               'claim.step3Subtitle',
-              'Gemini identified all your losses. To ensure direct transfer to your bank, please answer this quick question:'
+              'We have noted all your losses. To send money straight to your bank, please answer this quick question:'
             )}
           </p>
 
@@ -1290,7 +1317,7 @@ export const Claim: React.FC = () => {
                     </div>
 
                     <div style={{ fontSize: '0.98rem', color: 'var(--text)', lineHeight: 1.55, fontWeight: 600 }}>
-                      <strong>{t('claim.geminiAssessment', 'Gemini Assessment:')}</strong>{' '}
+                      <strong>{t('claim.geminiAssessment', 'AI photo check:')}</strong>{' '}
                       {photo.verification.gemini_reason}
                     </div>
 
@@ -1701,24 +1728,10 @@ export const Claim: React.FC = () => {
                 </div>
               </div>
 
-              {(claim.relief?.may_also_qualify || []).length > 0 && (
-                <div style={{ marginTop: '18px' }}>
-                  <h4 style={{ margin: '0 0 8px 0', fontSize: '1.05rem', fontWeight: 800 }}>
-                    {t('claim.alsoQualify', 'You may also qualify for (separate applications):')}
-                  </h4>
-                  <ul style={{ margin: 0, paddingLeft: '20px', fontWeight: 600 }}>
-                    {(claim.relief?.may_also_qualify || []).map((s) => (
-                      <li key={s.scheme_code} style={{ marginBottom: '6px' }}>
-                        <strong>{s.scheme_name || s.scheme_code}</strong>
-                        {s.estimated_amount ? ` · about ₹${s.estimated_amount.toLocaleString('en-IN')}` : ''}
-                        {s.conditions?.length ? (
-                          <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>{s.conditions.join(' · ')}</div>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              <SchemeList
+                schemes={claim.relief?.may_also_qualify || []}
+                onDownloadForm={DEMO_MODE ? undefined : handleDownloadPdf}
+              />
             </div>
           )}
 

@@ -1,4 +1,5 @@
 // src/pages/Official.tsx
+import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -608,7 +609,7 @@ export const Official: React.FC = () => {
                     </div>
 
                     <div style={{ fontSize: '0.92rem', color: 'var(--text)', lineHeight: 1.55 }}>
-                      <strong>{t('official.geminiScore', 'Gemini Structural Damage Score:')}</strong>{' '}
+                      <strong>{t('official.geminiScore', 'AI damage score:')}</strong>{' '}
                       {photo.verification.gemini_reason}
                     </div>
                   </div>
@@ -641,6 +642,7 @@ export const Official: React.FC = () => {
                     'Computed according to Ministry of Home Affairs SDRF/NDRF letter 33-03/2020-NDM-I norms.'
                   )}
                 </div>
+                <SchemeList schemes={selectedClaim.relief?.may_also_qualify || []} compact />
               </div>
             </div>
 

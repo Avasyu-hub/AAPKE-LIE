@@ -117,7 +117,8 @@ export const Prepare: React.FC = () => {
         setBaselineBlobUrl(null);
         return;
       }
-      const baselineDoc = (household.documents || []).find((d) => d.doc_type === 'baseline_photo');
+      // newest baseline photo (the server keeps every upload, oldest first)
+      const baselineDoc = [...(household.documents || [])].reverse().find((d) => d.doc_type === 'baseline_photo');
       if (baselineDoc) {
         const blobUrl = await fetchVaultFileBlobUrl(household.id, baselineDoc.id);
         if (active && blobUrl) {
@@ -181,6 +182,7 @@ export const Prepare: React.FC = () => {
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // so picking the same file again still works
     if (!file || !household) return;
     try {
       const doc = await uploadVaultDocument(household.id, file, currentDocType);
@@ -195,6 +197,7 @@ export const Prepare: React.FC = () => {
 
   const handleBaselinePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // so picking the same file again still works
     if (!file || !household) return;
     try {
       await uploadVaultDocument(household.id, file, 'baseline_photo');
@@ -255,7 +258,6 @@ export const Prepare: React.FC = () => {
         style={{ display: 'none' }}
         onChange={handleBaselinePhotoSelected}
         accept="image/*"
-        capture="environment"
       />
 
       {/* Header */}
@@ -516,7 +518,7 @@ export const Prepare: React.FC = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
             {DOC_TYPES.map((dt) => {
-              const uploadedDoc = (household.documents || []).find((d) => d.doc_type === dt.key);
+              const uploadedDoc = [...(household.documents || [])].reverse().find((d) => d.doc_type === dt.key);
               return (
                 <div
                   key={dt.key}
@@ -622,7 +624,7 @@ export const Prepare: React.FC = () => {
               <p style={{ margin: '4px 0 0 0', fontSize: '0.88rem', color: 'var(--muted)' }}>
                 {t(
                   'prepare.baselineSubtitle',
-                  'Take normal-time photos of your house, cattle shed, or fields. In flood time, Gemini compares current photos against this baseline.'
+                  'Take normal-time photos of your house, cattle shed, or fields. In flood time, our AI compares new photos against this baseline.'
                 )}
               </p>
             </div>

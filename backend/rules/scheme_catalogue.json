@@ -1,0 +1,310 @@
+{
+  "_note": "Schemes Aapke Liye can suggest after a disaster. 'when' says who it fits: every key listed must match (any one value inside a list is enough). Amounts are guidance only; the official site decides. provider: govt_central | govt_state | ngo.",
+  "schemes": [
+    {
+      "code": "PMAY_G_DISASTER",
+      "provider": "govt_central",
+      "run_by": "Ministry of Rural Development",
+      "name": "Pradhan Mantri Awaas Yojana - Gramin (disaster rebuild)",
+      "when": { "loss_items": ["fully_damaged_plain", "fully_damaged_hilly", "hut_damaged"] },
+      "estimated_amount": 120000,
+      "estimated_amount_hilly": 130000,
+      "documents": ["aadhaar", "bank_passbook", "land_record"],
+      "url": "https://pmayg.nic.in",
+      "helpline": "1800-11-6446",
+      "benefit": {
+        "en": "Money to build a new pucca house if your house was destroyed.",
+        "hi": "घर पूरी तरह टूट गया हो तो नया पक्का घर बनाने के लिए पैसे।",
+        "bn": "বাড়ি পুরোপুরি ভেঙে গেলে নতুন পাকা বাড়ি বানানোর টাকা।",
+        "mr": "घर पूर्ण पडले असल्यास नवीन पक्के घर बांधण्यासाठी पैसे.",
+        "ta": "வீடு முழுவதும் இடிந்திருந்தால் புதிய கான்கிரீட் வீடு கட்ட பணம்.",
+        "te": "ఇల్లు పూర్తిగా కూలిపోతే కొత్త పక్కా ఇల్లు కట్టుకోవడానికి డబ్బు."
+      }
+    },
+    {
+      "code": "PMFBY",
+      "provider": "govt_central",
+      "run_by": "Ministry of Agriculture & Farmers Welfare",
+      "name": "Pradhan Mantri Fasal Bima Yojana (crop insurance)",
+      "when": { "loss_categories": ["crop"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook", "land_record"],
+      "url": "https://pmfby.gov.in",
+      "helpline": "14447",
+      "benefit": {
+        "en": "Insurance money for damaged crops if your crop was insured. Report the loss within 72 hours.",
+        "hi": "फसल का बीमा था तो नुकसान का बीमा पैसा। 72 घंटे के अंदर नुकसान की सूचना दें।",
+        "bn": "ফসলের বিমা থাকলে ক্ষতির বিমার টাকা। ৭২ ঘণ্টার মধ্যে ক্ষতির খবর দিন।",
+        "mr": "पिकाचा विमा असल्यास नुकसानीचे विमा पैसे. ७२ तासांत नुकसान कळवा.",
+        "ta": "பயிர் காப்பீடு இருந்தால் சேதத்திற்கு காப்பீட்டுத் தொகை. 72 மணி நேரத்திற்குள் தெரிவிக்கவும்.",
+        "te": "పంటకు బీమా ఉంటే నష్టానికి బీమా డబ్బు. 72 గంటల్లోపు నష్టం గురించి తెలియజేయండి."
+      }
+    },
+    {
+      "code": "PM_KISAN",
+      "provider": "govt_central",
+      "run_by": "Ministry of Agriculture & Farmers Welfare",
+      "name": "PM-KISAN (farmer income support)",
+      "when": { "loss_categories": ["crop"] },
+      "estimated_amount": 6000,
+      "documents": ["aadhaar", "bank_passbook", "land_record"],
+      "url": "https://pmkisan.gov.in",
+      "helpline": "155261",
+      "benefit": {
+        "en": "₹6,000 a year for farming families who own land, paid in 3 parts to the bank.",
+        "hi": "ज़मीन वाले किसान परिवारों को साल में ₹6,000, बैंक में 3 किस्तों में।",
+        "bn": "জমির মালিক কৃষক পরিবারকে বছরে ₹৬,০০০, ব্যাংকে ৩ কিস্তিতে।",
+        "mr": "जमीन असलेल्या शेतकरी कुटुंबांना वर्षाला ₹६,०००, बँकेत ३ हप्त्यांत.",
+        "ta": "நிலம் உள்ள விவசாய குடும்பங்களுக்கு ஆண்டுக்கு ₹6,000, வங்கியில் 3 தவணைகளில்.",
+        "te": "భూమి ఉన్న రైతు కుటుంబాలకు ఏడాదికి ₹6,000, బ్యాంకులో 3 విడతలుగా."
+      }
+    },
+    {
+      "code": "MGNREGA",
+      "provider": "govt_central",
+      "run_by": "Ministry of Rural Development",
+      "name": "MGNREGA (paid work near home)",
+      "when": { "loss_categories": ["house", "crop", "livestock", "household"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook"],
+      "url": "https://nrega.nic.in",
+      "helpline": "1800-11-0707",
+      "benefit": {
+        "en": "Paid work for adults in your village. Disaster areas can get extra work days.",
+        "hi": "गाँव में बड़ों के लिए मज़दूरी वाला काम। आपदा वाले इलाकों में ज़्यादा दिन का काम मिल सकता है।",
+        "bn": "গ্রামে প্রাপ্তবয়স্কদের মজুরির কাজ। দুর্যোগ এলাকায় বেশি দিনের কাজ মিলতে পারে।",
+        "mr": "गावात प्रौढांसाठी मजुरीचे काम. आपत्तीग्रस्त भागात जास्त दिवस काम मिळू शकते.",
+        "ta": "கிராமத்தில் பெரியவர்களுக்கு ஊதிய வேலை. பேரிடர் பகுதிகளில் கூடுதல் நாட்கள் வேலை கிடைக்கலாம்.",
+        "te": "గ్రామంలో పెద్దలకు కూలీ పని. విపత్తు ప్రాంతాల్లో అదనపు రోజుల పని దొరకవచ్చు."
+      }
+    },
+    {
+      "code": "NFBS",
+      "provider": "govt_central",
+      "run_by": "Ministry of Rural Development (NSAP)",
+      "name": "National Family Benefit Scheme",
+      "when": { "loss_categories": ["ex_gratia"] },
+      "estimated_amount": 20000,
+      "documents": ["aadhaar", "bank_passbook", "ration_card", "death_certificate"],
+      "url": "https://nsap.nic.in",
+      "helpline": "",
+      "benefit": {
+        "en": "₹20,000 once to a poor (BPL) family if the main earning member died.",
+        "hi": "गरीब (BPL) परिवार में कमाने वाले मुख्य सदस्य की मृत्यु पर एक बार ₹20,000।",
+        "bn": "গরিব (BPL) পরিবারে প্রধান উপার্জনকারীর মৃত্যু হলে একবার ₹২০,০০০।",
+        "mr": "गरीब (BPL) कुटुंबातील मुख्य कमावत्या सदस्याचा मृत्यू झाल्यास एकदा ₹२०,०००.",
+        "ta": "ஏழை (BPL) குடும்பத்தில் முக்கிய சம்பாதிப்பவர் இறந்தால் ஒருமுறை ₹20,000.",
+        "te": "పేద (BPL) కుటుంబంలో సంపాదించే ప్రధాన సభ్యుడు చనిపోతే ఒకసారి ₹20,000."
+      }
+    },
+    {
+      "code": "PMJJBY",
+      "provider": "govt_central",
+      "run_by": "Department of Financial Services",
+      "name": "PM Jeevan Jyoti Bima Yojana (life insurance)",
+      "when": { "loss_categories": ["ex_gratia"] },
+      "estimated_amount": 200000,
+      "documents": ["aadhaar", "bank_passbook", "death_certificate"],
+      "url": "https://jansuraksha.gov.in",
+      "helpline": "1800-180-1111",
+      "benefit": {
+        "en": "₹2 lakh if the person who died had joined this insurance through their bank.",
+        "hi": "मृत व्यक्ति ने बैंक से यह बीमा लिया था तो ₹2 लाख।",
+        "bn": "মৃত ব্যক্তি ব্যাংকের মাধ্যমে এই বিমা নিয়ে থাকলে ₹২ লাখ।",
+        "mr": "मृत व्यक्तीने बँकेमार्फत हा विमा घेतला असल्यास ₹२ लाख.",
+        "ta": "இறந்தவர் வங்கி மூலம் இந்தக் காப்பீட்டில் சேர்ந்திருந்தால் ₹2 லட்சம்.",
+        "te": "చనిపోయిన వ్యక్తి బ్యాంకు ద్వారా ఈ బీమాలో చేరి ఉంటే ₹2 లక్షలు."
+      }
+    },
+    {
+      "code": "PMSBY",
+      "provider": "govt_central",
+      "run_by": "Department of Financial Services",
+      "name": "PM Suraksha Bima Yojana (accident insurance)",
+      "when": { "loss_categories": ["ex_gratia"] },
+      "estimated_amount": 200000,
+      "documents": ["aadhaar", "bank_passbook", "death_certificate"],
+      "url": "https://jansuraksha.gov.in",
+      "helpline": "1800-180-1111",
+      "benefit": {
+        "en": "₹2 lakh for accidental death if the person had joined this insurance through their bank.",
+        "hi": "दुर्घटना में मृत्यु पर ₹2 लाख, अगर बैंक से यह बीमा लिया था।",
+        "bn": "দুর্ঘটনায় মৃত্যুতে ₹২ লাখ, যদি ব্যাংকের মাধ্যমে এই বিমা নেওয়া থাকে।",
+        "mr": "अपघाती मृत्यूसाठी ₹२ लाख, जर बँकेमार्फत हा विमा घेतला असेल.",
+        "ta": "விபத்து மரணத்திற்கு ₹2 லட்சம், வங்கி மூலம் இந்தக் காப்பீட்டில் சேர்ந்திருந்தால்.",
+        "te": "ప్రమాద మరణానికి ₹2 లక్షలు, బ్యాంకు ద్వారా ఈ బీమాలో చేరి ఉంటే."
+      }
+    },
+    {
+      "code": "PMNRF",
+      "provider": "govt_central",
+      "run_by": "Prime Minister's Office",
+      "name": "Prime Minister's National Relief Fund",
+      "when": { "loss_categories": ["ex_gratia"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook", "death_certificate"],
+      "url": "https://pmnrf.gov.in",
+      "helpline": "",
+      "benefit": {
+        "en": "Extra help money for families of people who died in big disasters, when the PM announces it.",
+        "hi": "बड़ी आपदा में मृत लोगों के परिवारों को अतिरिक्त सहायता, जब प्रधानमंत्री घोषणा करें।",
+        "bn": "বড় দুর্যোগে মৃতদের পরিবারকে বাড়তি সাহায্য, প্রধানমন্ত্রী ঘোষণা করলে।",
+        "mr": "मोठ्या आपत्तीत मृत्यू झालेल्यांच्या कुटुंबांना अतिरिक्त मदत, पंतप्रधानांनी घोषणा केल्यावर.",
+        "ta": "பெரிய பேரிடரில் இறந்தவர்களின் குடும்பங்களுக்கு கூடுதல் உதவி, பிரதமர் அறிவிக்கும்போது.",
+        "te": "పెద్ద విపత్తులో చనిపోయిన వారి కుటుంబాలకు అదనపు సహాయం, ప్రధానమంత్రి ప్రకటించినప్పుడు."
+      }
+    },
+    {
+      "code": "IGNWPS",
+      "provider": "govt_central",
+      "run_by": "Ministry of Rural Development (NSAP)",
+      "name": "Indira Gandhi National Widow Pension",
+      "when": { "vulnerability": ["widow"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook", "ration_card"],
+      "url": "https://nsap.nic.in",
+      "helpline": "",
+      "benefit": {
+        "en": "A monthly pension for poor widows. The state usually adds more.",
+        "hi": "गरीब विधवाओं को हर महीने पेंशन। राज्य आमतौर पर और जोड़ता है।",
+        "bn": "গরিব বিধবাদের মাসিক পেনশন। রাজ্য সাধারণত আরও যোগ করে।",
+        "mr": "गरीब विधवांना दरमहा पेन्शन. राज्य सहसा आणखी रक्कम जोडते.",
+        "ta": "ஏழை விதவைகளுக்கு மாதாந்திர ஓய்வூதியம். மாநிலம் பொதுவாக கூடுதலாகச் சேர்க்கும்.",
+        "te": "పేద వితంతువులకు నెలవారీ పెన్షన్. రాష్ట్రం సాధారణంగా ఇంకా కలుపుతుంది."
+      }
+    },
+    {
+      "code": "IGNOAPS",
+      "provider": "govt_central",
+      "run_by": "Ministry of Rural Development (NSAP)",
+      "name": "Indira Gandhi National Old Age Pension",
+      "when": { "vulnerability": ["elderly"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook", "ration_card"],
+      "url": "https://nsap.nic.in",
+      "helpline": "",
+      "benefit": {
+        "en": "A monthly pension for poor people aged 60 or more.",
+        "hi": "60 साल या उससे ज़्यादा उम्र के गरीब लोगों को हर महीने पेंशन।",
+        "bn": "৬০ বছর বা তার বেশি বয়সী গরিব মানুষদের মাসিক পেনশন।",
+        "mr": "६० वर्षे किंवा जास्त वयाच्या गरीब लोकांना दरमहा पेन्शन.",
+        "ta": "60 வயது அல்லது அதற்கு மேற்பட்ட ஏழைகளுக்கு மாதாந்திர ஓய்வூதியம்.",
+        "te": "60 ఏళ్లు లేదా అంతకంటే ఎక్కువ వయసున్న పేదలకు నెలవారీ పెన్షన్."
+      }
+    },
+    {
+      "code": "IGNDPS",
+      "provider": "govt_central",
+      "run_by": "Ministry of Rural Development (NSAP)",
+      "name": "Indira Gandhi National Disability Pension",
+      "when": { "vulnerability": ["disabled"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook", "ration_card"],
+      "url": "https://nsap.nic.in",
+      "helpline": "",
+      "benefit": {
+        "en": "A monthly pension for poor people with a serious disability.",
+        "hi": "गंभीर दिव्यांगता वाले गरीब लोगों को हर महीने पेंशन।",
+        "bn": "গুরুতর প্রতিবন্ধী গরিব মানুষদের মাসিক পেনশন।",
+        "mr": "गंभीर अपंगत्व असलेल्या गरीब लोकांना दरमहा पेन्शन.",
+        "ta": "கடுமையான மாற்றுத்திறன் உள்ள ஏழைகளுக்கு மாதாந்திர ஓய்வூதியம்.",
+        "te": "తీవ్రమైన వైకల్యం ఉన్న పేదలకు నెలవారీ పెన్షన్."
+      }
+    },
+    {
+      "code": "WB_KRISHAK_BANDHU",
+      "provider": "govt_state",
+      "run_by": "Government of West Bengal",
+      "name": "Krishak Bandhu (West Bengal farmers)",
+      "when": { "states": ["West Bengal"], "loss_categories": ["crop", "ex_gratia"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook", "land_record"],
+      "url": "https://krishakbandhu.net",
+      "helpline": "",
+      "benefit": {
+        "en": "Yearly support money for West Bengal farmers, and help for the family if a farmer dies.",
+        "hi": "पश्चिम बंगाल के किसानों को सालाना सहायता, और किसान की मृत्यु पर परिवार को मदद।",
+        "bn": "পশ্চিমবঙ্গের কৃষকদের বার্ষিক সহায়তা, আর কৃষকের মৃত্যু হলে পরিবারকে সাহায্য।",
+        "mr": "पश्चिम बंगालच्या शेतकऱ्यांना वार्षिक मदत, आणि शेतकऱ्याचा मृत्यू झाल्यास कुटुंबाला मदत.",
+        "ta": "மேற்கு வங்க விவசாயிகளுக்கு ஆண்டு உதவி, விவசாயி இறந்தால் குடும்பத்திற்கு உதவி.",
+        "te": "పశ్చిమ బెంగాల్ రైతులకు ఏటా సహాయం, రైతు చనిపోతే కుటుంబానికి సహాయం."
+      }
+    },
+    {
+      "code": "OD_KALIA",
+      "provider": "govt_state",
+      "run_by": "Government of Odisha",
+      "name": "KALIA (Odisha farmers)",
+      "when": { "states": ["Odisha"], "loss_categories": ["crop", "livestock"] },
+      "estimated_amount": null,
+      "documents": ["aadhaar", "bank_passbook"],
+      "url": "https://kalia.odisha.gov.in",
+      "helpline": "1800-345-6770",
+      "benefit": {
+        "en": "Support money for small farmers and landless farm workers in Odisha.",
+        "hi": "ओडिशा के छोटे किसानों और भूमिहीन खेतिहर मज़दूरों के लिए सहायता राशि।",
+        "bn": "ওড়িশার ছোট কৃষক ও ভূমিহীন খেতমজুরদের সহায়তা।",
+        "mr": "ओडिशातील लहान शेतकरी आणि भूमिहीन शेतमजुरांसाठी मदत.",
+        "ta": "ஒடிசாவின் சிறு விவசாயிகள் மற்றும் நிலமற்ற விவசாயத் தொழிலாளர்களுக்கு உதவித் தொகை.",
+        "te": "ఒడిశాలో చిన్న రైతులు, భూమిలేని వ్యవసాయ కూలీలకు సహాయ ధనం."
+      }
+    },
+    {
+      "code": "NGO_GOONJ",
+      "provider": "ngo",
+      "run_by": "Goonj",
+      "name": "Goonj disaster relief kits",
+      "when": { "loss_categories": ["house", "household"] },
+      "estimated_amount": null,
+      "documents": [],
+      "url": "https://goonj.org",
+      "helpline": "",
+      "benefit": {
+        "en": "Free relief kits: clothes, utensils, food and sheets. Ask at your panchayat or a Goonj camp.",
+        "hi": "मुफ़्त राहत किट: कपड़े, बर्तन, खाना और चादर। पंचायत या गूंज कैंप में पूछें।",
+        "bn": "বিনামূল্যে ত্রাণ কিট: জামাকাপড়, বাসন, খাবার ও চাদর। পঞ্চায়েত বা গুঞ্জ শিবিরে জিজ্ঞাসা করুন।",
+        "mr": "मोफत मदत किट: कपडे, भांडी, अन्न आणि चादरी. पंचायत किंवा गूंज शिबिरात विचारा.",
+        "ta": "இலவச நிவாரணப் பொருட்கள்: துணி, பாத்திரங்கள், உணவு, போர்வை. பஞ்சாயத்து அல்லது கூஞ்ச் முகாமில் கேளுங்கள்.",
+        "te": "ఉచిత సహాయ కిట్లు: బట్టలు, పాత్రలు, ఆహారం, దుప్పట్లు. పంచాయతీ లేదా గూంజ్ శిబిరంలో అడగండి."
+      }
+    },
+    {
+      "code": "NGO_RED_CROSS",
+      "provider": "ngo",
+      "run_by": "Indian Red Cross Society",
+      "name": "Indian Red Cross relief",
+      "when": { "loss_categories": ["house", "household", "ex_gratia"] },
+      "estimated_amount": null,
+      "documents": [],
+      "url": "https://indianredcross.org",
+      "helpline": "",
+      "benefit": {
+        "en": "Free tarpaulin, kitchen sets, hygiene kits and first aid. Contact the district Red Cross branch.",
+        "hi": "मुफ़्त तिरपाल, रसोई सेट, साफ़-सफ़ाई किट और प्राथमिक उपचार। ज़िले की रेड क्रॉस शाखा से संपर्क करें।",
+        "bn": "বিনামূল্যে ত্রিপল, রান্নার সেট, পরিচ্ছন্নতার কিট ও প্রাথমিক চিকিৎসা। জেলার রেড ক্রস শাখায় যোগাযোগ করুন।",
+        "mr": "मोफत ताडपत्री, स्वयंपाक संच, स्वच्छता किट आणि प्रथमोपचार. जिल्ह्याच्या रेड क्रॉस शाखेशी संपर्क करा.",
+        "ta": "இலவச தார்ப்பாய், சமையல் பொருட்கள், சுகாதாரப் பெட்டி, முதலுதவி. மாவட்ட செஞ்சிலுவைக் கிளையைத் தொடர்பு கொள்ளுங்கள்.",
+        "te": "ఉచిత టార్పాలిన్, వంట సామాను, పరిశుభ్రత కిట్లు, ప్రథమ చికిత్స. జిల్లా రెడ్ క్రాస్ శాఖను సంప్రదించండి."
+      }
+    },
+    {
+      "code": "NGO_SEEDS",
+      "provider": "ngo",
+      "run_by": "SEEDS India",
+      "name": "SEEDS shelter rebuilding",
+      "when": { "loss_items": ["fully_damaged_plain", "fully_damaged_hilly", "hut_damaged", "partially_damaged_kutcha"] },
+      "estimated_amount": null,
+      "documents": [],
+      "url": "https://www.seedsindia.org",
+      "helpline": "",
+      "benefit": {
+        "en": "Help to repair or rebuild safer homes in some disaster areas.",
+        "hi": "कुछ आपदा वाले इलाकों में सुरक्षित घर की मरम्मत या दोबारा बनाने में मदद।",
+        "bn": "কিছু দুর্যোগ এলাকায় নিরাপদ বাড়ি মেরামত বা নতুন করে বানাতে সাহায্য।",
+        "mr": "काही आपत्तीग्रस्त भागात सुरक्षित घर दुरुस्त करण्यास किंवा पुन्हा बांधण्यास मदत.",
+        "ta": "சில பேரிடர் பகுதிகளில் பாதுகாப்பான வீடுகளைப் பழுதுபார்க்க அல்லது மீண்டும் கட்ட உதவி.",
+        "te": "కొన్ని విపత్తు ప్రాంతాల్లో సురక్షితమైన ఇళ్లను బాగుచేయడానికి లేదా తిరిగి కట్టడానికి సహాయం."
+      }
+    }
+  ]
+}

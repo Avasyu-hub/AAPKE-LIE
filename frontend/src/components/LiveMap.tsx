@@ -40,6 +40,7 @@ export const LiveMap: React.FC<Props> = ({ onSelectClaim, refreshKey }) => {
   const [summary, setSummary] = useState<any>(null);
   const [flags, setFlags] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [noLocation, setNoLocation] = useState<number>(0);
   // The parent's handler changes every render; keep the latest without reloading the map.
   const select = useRef(onSelectClaim);
   select.current = onSelectClaim;
@@ -81,15 +82,21 @@ export const LiveMap: React.FC<Props> = ({ onSelectClaim, refreshKey }) => {
           const ll = L.latLng(lat, lon);
           points.push(ll);
           const flagText = (p.flags || []).map((x: string) => FLAG_TEXT[x] || x).join(', ');
+          // No GPS in the photos: the dot sits at the state's centre, drawn hollow and dashed.
+          const approx = p.location === 'approximate_state';
           L.circleMarker(ll, {
-            radius: 9,
-            color: '#FFFFFF',
+            radius: approx ? 11 : 9,
+            color: approx ? colour(p.damage_score) : '#FFFFFF',
             weight: 2,
+            dashArray: approx ? '4 3' : undefined,
             fillColor: colour(p.damage_score),
-            fillOpacity: 0.95,
+            fillOpacity: approx ? 0.25 : 0.95,
           })
             .bindTooltip(
-              `${p.claim_id} · damage ${p.damage_score}` +
+              `${p.claim_id}${p.village ? ` · ${p.village}` : ''} · damage ${p.damage_score}` +
+                (approx
+                  ? ` · ${i18n.t('official.approxLocation', 'approximate: no GPS in photos, shown at state centre')}`
+                  : ` · ${i18n.t('official.exactLocation', 'exact GPS')}`) +
                 (p.satellite_damage_grade ? ` · satellite: ${p.satellite_damage_grade}` : '') +
                 (flagText ? ` · ⚠ ${flagText}` : '')
             )
@@ -97,6 +104,7 @@ export const LiveMap: React.FC<Props> = ({ onSelectClaim, refreshKey }) => {
             .addTo(layers.current);
         }
         if (points.length) map.current.fitBounds(L.latLngBounds(points).pad(0.4), { maxZoom: 15 });
+        setNoLocation(claims.no_location_count || 0);
         setSummary(sum);
         setFlags(fraud.items || []);
       } catch (e) {
@@ -120,6 +128,11 @@ export const LiveMap: React.FC<Props> = ({ onSelectClaim, refreshKey }) => {
           {error}
         </p>
       )}
+      <p style={{ margin: '8px 0 0 0', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+        {i18n.t('official.gpsLegend', 'Solid dot = exact GPS from the photo. Hollow dashed dot = approximate (state centre).')}
+        {noLocation > 0 &&
+          ` ${i18n.t('official.noLocationCount', { count: noLocation, defaultValue: `${noLocation} claim(s) have no location and are not on the map.` })}`}
+      </p>
       {summary && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px', fontSize: '0.85rem', fontWeight: 700 }}>
           <span className="badge">📸 {summary.photos} photos · {summary.claims} claims</span>

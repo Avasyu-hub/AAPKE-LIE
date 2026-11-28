@@ -106,6 +106,8 @@ export const OfflineBanner: React.FC = () => {
       }
 
       setPendingCount(remaining);
+      // tell open pages (e.g. the claim page) to reload what the server now knows
+      window.dispatchEvent(new CustomEvent('aapke:synced', { detail: idMapping }));
       if (remaining === 0) {
         setSynced(true);
         setTimeout(() => setSynced(false), 6000);

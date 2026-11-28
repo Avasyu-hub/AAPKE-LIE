@@ -12,7 +12,7 @@ export const PoweredByGemini: React.FC = () => {
       style={{
         padding: 'clamp(50px, 6vw, 70px) clamp(16px, 4vw, 4vw) clamp(50px, 7vw, 90px) clamp(16px, 4vw, 4vw)',
       }}
-      aria-label={t('gemini.title', 'Powered by Google Gemini · Transparent AI')}
+      aria-label={t('gemini.title', 'Powered by AI · Transparent AI')}
     >
       <div
         style={{
@@ -77,7 +77,7 @@ export const PoweredByGemini: React.FC = () => {
                   lineHeight: 1.15,
                 }}
               >
-                {t('gemini.title', 'Powered by Google Gemini · Transparent AI')}
+                {t('gemini.title', 'Powered by AI · Transparent AI')}
               </h2>
             </div>
 
@@ -93,7 +93,7 @@ export const PoweredByGemini: React.FC = () => {
             >
               {t(
                 'gemini.desc',
-                'We use Google Gemini strictly where it solves real barriers for flood-affected families — converting spoken village dialects into verified government claim documents without requiring typing or paperwork:'
+                'We use AI only where it removes real barriers for flood-affected families — turning spoken village dialects into verified government claim documents, with no typing or paperwork:'
               )}
             </p>
 
@@ -160,7 +160,7 @@ export const PoweredByGemini: React.FC = () => {
                       fontWeight: 800,
                     }}
                   >
-                    {t('gemini.card1Title', 'Gemini Speech & Dialect Understanding')}
+                    {t('gemini.card1Title', 'Speech & Dialect Understanding')}
                   </strong>
                   <p
                     style={{
@@ -233,7 +233,7 @@ export const PoweredByGemini: React.FC = () => {
                       fontWeight: 800,
                     }}
                   >
-                    {t('gemini.card2Title', 'Gemini Damage Scoring & Reason Explanations')}
+                    {t('gemini.card2Title', 'AI Damage Scoring & Reason Explanations')}
                   </strong>
                   <p
                     style={{

@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
-from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service
+from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes
 from ..db import db
 from ..schemas import ClaimCreate, ClaimFieldsUpdate, ClaimText, HouseholdLink
 
@@ -23,10 +23,12 @@ def _get_claim_with_auth(claim_id: str, x_claim_token: Optional[str] = Header(No
     claim = db.get_claim(claim_id)
     if not claim:
         raise HTTPException(404, "Claim not found")
+    # The secret token is always required: knowing a claim ID is not enough to open it.
     token_hash = claim.get("token_hash")
-    if token_hash and x_claim_token:
-        if not id_gen.verify_token(x_claim_token, token_hash):
-            raise HTTPException(403, "Invalid claim token")
+    if not x_claim_token:
+        raise HTTPException(401, "Claim token missing. Open this claim on the phone that filed it.")
+    if not token_hash or not id_gen.verify_token(x_claim_token, token_hash):
+        raise HTTPException(403, "Invalid claim token")
     return claim
 
 
@@ -37,7 +39,9 @@ def _recalculate_claim(claim: Dict[str, Any]):
     is_hilly = fields.get("is_hilly", False)
     claim["relief"] = entitlement.calculate_relief(losses, crop_insured, is_hilly)
 
-    vault_docs = {d.get("doc_type") for d in claim.get("documents_in_vault", [])}
+    # vault entries are saved as {"document": ...}; older ones used "doc_type"
+    vault_docs = {d.get("document") or d.get("doc_type") for d in claim.get("documents_in_vault", [])}
+    claim["relief"]["may_also_qualify"] = schemes.match_schemes(fields, claim.get("language", "en"), vault_docs)
     lost_docs = [d for d in fields.get("documents_lost", []) if d not in vault_docs]
     claim["proof_suggestions"] = proofs.suggest_proofs(lost_docs)
 
@@ -88,6 +92,14 @@ async def create_claim(body: ClaimCreate):
 async def get_claim(claim_id: str, x_claim_token: Optional[str] = Header(None)):
     claim = _get_claim_with_auth(claim_id, x_claim_token)
     return claim
+
+
+@router.get("/{claim_id}/schemes")
+async def get_claim_schemes(claim_id: str, x_claim_token: Optional[str] = Header(None)):
+    """Government and NGO schemes this family may also apply for."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    vault_docs = {d.get("document") or d.get("doc_type") for d in claim.get("documents_in_vault", [])}
+    return schemes.match_schemes(claim.get("fields", {}), claim.get("language", "en"), vault_docs)
 
 
 @router.post("/{claim_id}/audio")
@@ -248,9 +260,9 @@ async def link_household(
     x_household_token: Optional[str] = Header(None),
 ):
     claim = _get_claim_with_auth(claim_id, x_claim_token)
-    household = db.get_household(body.household_id)
-    if not household:
-        raise HTTPException(404, "Household not found")
+    # Using a family vault also needs that vault's own token, so nobody can pull in another family's papers.
+    from .vault import _get_household_with_auth
+    household = _get_household_with_auth(body.household_id, x_household_token)
 
     claim["household_id"] = household.get("household_id")
     claim["fields"]["household_id"] = household.get("household_id")
@@ -333,9 +345,7 @@ async def submit_claim(
 
 @router.get("/{claim_id}/pdf")
 async def get_claim_pdf(claim_id: str, x_claim_token: Optional[str] = Header(None)):
-    claim = db.get_claim(claim_id)
-    if not claim:
-        raise HTTPException(404, "Claim not found")
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
 
     pdf_path = claim.get("pdf_path")
     if pdf_path and Path(pdf_path).exists():

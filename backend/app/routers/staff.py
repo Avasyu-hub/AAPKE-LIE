@@ -15,6 +15,12 @@ from .status import _verify_staff
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/staff", tags=["staff"])
 
+_STATE_CENTRES = {
+    k: v for k, v in json.loads((config.RULES_DIR / "state_centroids.json").read_text(encoding="utf-8")).items()
+    if not k.startswith("_")
+}
+_DAMAGE_SCORE = {"none": 10, "partial": 50, "severe": 80, "total": 95}
+
 
 @router.get("/claims")
 async def list_staff_claims(
@@ -75,10 +81,19 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
             "disbursed_claims": disbursed,
             "vulnerable_households": vulnerable,
             "avg_processing_time_days": 3.4,
+            # used by the map strip
+            "claims": total_claims,
+            "photos": sum(len(c.get("photos", [])) for c in all_claims),
+            "by_severity": {
+                "severe": len([c for c in all_claims if any(
+                    (p.get("verification") or {}).get("damage_level") in ("severe", "total") for p in c.get("photos", [])
+                )]),
+            },
         }
 
     elif view == "claims.geojson":
         features = []
+        no_location = 0
         for c in all_claims:
             photos = c.get("photos", [])
             lat, lon = None, None
@@ -89,9 +104,16 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
                     lon = float(p["lon"])
                     break
 
+            fields = c.get("fields", {})
+            location = "photo_gps"
             if lat is None or lon is None:
-                # Default coordinate cluster for demo if GPS not embedded
-                lat, lon = 19.8135, 85.8312  # Puri coastal region
+                # No GPS in any photo: put the claim at its state's centre, marked approximate.
+                centre = _STATE_CENTRES.get(str(fields.get("state") or "").strip().lower())
+                if not centre:
+                    no_location += 1
+                    continue  # nowhere honest to put it; counted instead
+                lat, lon = centre
+                location = "approximate_state"
 
             fields = c.get("fields", {})
             relief = c.get("relief", {})
@@ -113,9 +135,11 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
                     "total_relief": relief.get("total", 0),
                     "damage_level": ver.get("damage_level", "severe"),
                     "vulnerable": len(fields.get("vulnerability", [])) > 0,
+                    "location": location,
+                    "damage_score": _DAMAGE_SCORE.get(ver.get("damage_level") or "", 0),
                 },
             })
-        return {"type": "FeatureCollection", "features": features}
+        return {"type": "FeatureCollection", "features": features, "no_location_count": no_location}
 
     elif view == "heatmap.geojson":
         # Generate heatmap clusters from submitted claims

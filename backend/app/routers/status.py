@@ -24,17 +24,24 @@ def _verify_staff(x_staff_key: Optional[str] = Header(None)) -> str:
             return name
     if key == config.DASHBOARD_API_KEY:
         return "dashboard_admin"
-    # Allow any official key >= 24 chars for demonstration flexibility
-    if len(key) >= 24:
-        return "field_officer"
     raise HTTPException(401, "Invalid staff key")
 
 
 @router.get("/{claim_id}")
-async def get_status(claim_id: str):
-    claim = db.get_claim(claim_id)
-    if not claim:
-        raise HTTPException(404, "Claim not found")
+async def get_status(
+    claim_id: str,
+    x_claim_token: Optional[str] = Header(None),
+    x_staff_key: Optional[str] = Header(None),
+):
+    # The family (claim token) or an official (staff key) may see the timeline.
+    if x_staff_key:
+        _verify_staff(x_staff_key)
+        claim = db.get_claim(claim_id)
+        if not claim:
+            raise HTTPException(404, "Claim not found")
+    else:
+        from .claims import _get_claim_with_auth
+        claim = _get_claim_with_auth(claim_id, x_claim_token)
     return {
         "claim_id": claim.get("id"),
         "status": claim.get("status", "Draft"),

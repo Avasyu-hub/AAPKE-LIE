@@ -176,21 +176,8 @@ def calculate_relief(losses: List[Dict[str, Any]], crop_insured: Optional[bool] 
             total += amt
             lines.append({"category": cat, "item": item, "quantity": qty, "rate": rate, "amount": amt, "note": "Statutory disaster ex-gratia assistance"})
 
-    # Additional Central Schemes
-    may_also_qualify = []
-    has_house_destroyed = any(l.get("item") in ["fully_damaged_plain", "fully_damaged_hilly", "hut_damaged"] for l in losses if l.get("category") == "house")
-    if has_house_destroyed:
-        may_also_qualify.append({
-            "scheme_code": "PMAY_G_DISASTER",
-            "name": "Pradhan Mantri Awaas Yojana - Gramin (Disaster Reconstruction)",
-            "description": "Permanent pucca house reconstruction grant of ₹1,20,000 for rural disaster victims."
-        })
-    if crop_insured:
-        may_also_qualify.append({
-            "scheme_code": "PMFBY",
-            "name": "Pradhan Mantri Fasal Bima Yojana",
-            "description": "Insurance payout based on notified area yield loss and localized calamity claim."
-        })
+    # Other schemes (PMAY-G, PMFBY, pensions, NGOs...) are matched in schemes.py
+    may_also_qualify: List[Dict[str, Any]] = []
 
     return {
         "total": round(total, 2),

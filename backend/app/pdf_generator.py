@@ -198,6 +198,23 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
             story.append(Paragraph(f"• <b>{d_name}:</b> {alts}", cell_style))
         story.append(Spacer(1, 10))
 
+    # Other schemes the family may apply for (separate applications)
+    other_schemes = (claim.get("relief") or {}).get("may_also_qualify") or []
+    if other_schemes:
+        story.append(Paragraph("OTHER SCHEMES THE FAMILY MAY APPLY FOR (SEPARATE APPLICATIONS)", heading_style))
+        for s in other_schemes:
+            amt = s.get("estimated_amount")
+            amt_txt = f" - about Rs. {int(amt):,}" if amt else ""
+            where = " | ".join(x for x in [s.get("url", ""), s.get("helpline", "")] if x)
+            docs = ", ".join(d.replace("_", " ") for d in s.get("documents", []))
+            line = f"• <b>{s.get('name') or s.get('scheme_code')}</b> ({s.get('run_by', '')}){amt_txt}"
+            if docs:
+                line += f"<br/>&nbsp;&nbsp;Papers: {docs}"
+            if where:
+                line += f"<br/>&nbsp;&nbsp;Apply / ask: {where}"
+            story.append(Paragraph(line, cell_style))
+        story.append(Spacer(1, 10))
+
     # 6. Attached Photos Evidence
     photos = claim.get("photos", [])
     if photos:

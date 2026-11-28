@@ -34,7 +34,7 @@
     "labelStates": "states' SDRF rules",
     "numInternet": "0",
     "labelInternet": "internet needed to start",
-    "geminiNote": "Gemini-powered claims for disaster-hit families",
+    "geminiNote": "AI-assisted claims for disaster-hit families",
     "seeHow": "See how it works →"
   },
   "howItWorks": {
@@ -51,7 +51,7 @@
     "step2Desc": "Take photos of broken walls, submerged fields, or lost belongings. Automatic GPS coordinates and timestamps confirm authenticity.",
     "step3Tag": "SDRF NORMS",
     "step3Title": "3. Get verified claim form",
-    "step3Desc": "Gemini maps your losses to exact SDRF compensation norms and suggests legal proof substitutions for any lost identity papers.",
+    "step3Desc": "Our AI maps your losses to exact SDRF compensation norms and suggests legal proof substitutions for any lost identity papers.",
     "step4Tag": "DIRECT TO BANK",
     "step4Title": "4. Track until paid",
     "step4Desc": "Download your official PDF application. Track your verification timeline step-by-step until DBT relief reaches your bank account.",
@@ -59,7 +59,7 @@
     "next": "Next →",
     "complete": "Complete! ✓",
     "bannerTime": "Takes less than 3 minutes. No internet or documents needed to start.",
-    "bannerGemini": "Gemini translates your spoken dialect directly into official government SDRF norms.",
+    "bannerGemini": "Our AI turns your spoken dialect directly into official government SDRF norms.",
     "startClaimNow": "Start your claim now"
   },
   "papersLost": {
@@ -104,13 +104,13 @@
   },
   "gemini": {
     "badge": "Transparent AI · Built for Indian Field Conditions",
-    "title": "Powered by Google Gemini · Transparent AI",
-    "desc": "We use Google Gemini strictly where it solves real barriers for flood-affected families — converting spoken village dialects into verified government claim documents without requiring typing or paperwork:",
+    "title": "Powered by AI · Transparent AI",
+    "desc": "We use AI only where it removes real barriers for flood-affected families — turning spoken village dialects into verified government claim documents, with no typing or paperwork:",
     "card1Tag": "6 INDIC LANGUAGES",
-    "card1Title": "Gemini Speech & Dialect Understanding",
+    "card1Title": "Speech & Dialect Understanding",
     "card1Desc": "Understands spoken accounts in Hindi, Bengali, Marathi, Telugu, Tamil & English. Translates rural idioms into structured SDRF compensation line items (mud wall collapse, submerged paddy, cattle loss).",
     "card2Tag": "OBJECTIVE EVIDENCE",
-    "card2Title": "Gemini Damage Scoring & Reason Explanations",
+    "card2Title": "AI Damage Scoring & Reason Explanations",
     "card2Desc": "Analyzes photos of broken roofs and water marks, outputting plain-text evidentiary reasons and damage levels for inspecting officers instead of arbitrary black-box scores."
   },
   "claim": {
@@ -132,14 +132,14 @@
     "recordingActive": "Recording... Please speak clearly about your losses",
     "tapToStop": "Tap to Stop Recording",
     "tapToRecord": "Tap to Speak (Voice Claim)",
-    "geminiListening": "Gemini is analyzing your speech...",
+    "geminiListening": "Understanding what you said...",
     "audioRecorded": "Voice recording captured successfully!",
     "reRecord": "Record Again",
     "playRecording": "Play Recording",
     "nextQuestions": "Next: Answer 1 Follow-up Question",
-    "transcriptHeader": "What Gemini Heard (Transcribed):",
+    "transcriptHeader": "What we heard:",
     "step3Title": "Just One Clarification",
-    "step3Subtitle": "Gemini identified all your losses. To ensure direct transfer to your bank, please answer this quick question:",
+    "step3Subtitle": "We have noted all your losses. To send money straight to your bank, please answer this quick question:",
     "back": "Back",
     "nextPhotos": "Next: Add Damage Photos",
     "step4Title": "Add Damage Photos",
@@ -154,7 +154,7 @@
     "gpsVerified": "GPS Verified ({{lat}}, {{lon}})",
     "timeVerified": "Time Verified",
     "exifOriginal": "EXIF Original",
-    "geminiAssessment": "Gemini Assessment:",
+    "geminiAssessment": "AI photo check:",
     "reverify": "Reverify Photo",
     "nextReview": "Next: Review & Relief Amount",
     "step5Title": "Review Your Extracted Claim Details",
@@ -227,6 +227,7 @@
     "sdrfShort": "SDRF relief",
     "youReported": "you reported",
     "allFilled": "Everything needed is filled. You can add photos now.",
+    "waitingForInternet": "Saved on your phone. We will read what you said as soon as the internet is back.",
     "answerHint": "Answer by speaking again, or type below.",
     "typeAnswer": "Or type here, in your language…",
     "send": "Send",
@@ -307,7 +308,7 @@
     "duplicateWarning": "DUPLICATE PHOTO WARNING: Identical image SHA-256 already submitted in Claim #{{id}}!",
     "gpsMatched": "✓ GPS Matched ({{lat}}, {{lon}})",
     "exifValid": "✓ EXIF Valid",
-    "geminiScore": "Gemini Structural Damage Score:",
+    "geminiScore": "AI damage score:",
     "recommendedSanction": "Recommended SDRF Sanction:",
     "sanctionNorms": "Computed according to Ministry of Home Affairs SDRF/NDRF letter 33-03/2020-NDM-I norms.",
     "takeActionTitle": "Take Officer Action",
@@ -321,7 +322,11 @@
     "loadClaims": "Load claims",
     "heatmapLive": "Live · OpenStreetMap + Copernicus EMS flood map",
     "needsHumanCheck": "Needs a human check",
-    "mapLegend": "🔴 damage ≥ 70 · 🟡 40–69 · 🟢 below 40 · blue = satellite flood extent. Click a point to open the claim."
+    "mapLegend": "🔴 damage ≥ 70 · 🟡 40–69 · 🟢 below 40 · blue = satellite flood extent. Click a point to open the claim.",
+    "approxLocation": "approximate: no GPS in photos, shown at state centre",
+    "exactLocation": "exact GPS",
+    "noLocationCount": "{{count}} claim(s) have no location and are not on the map.",
+    "gpsLegend": "Solid dot = exact GPS from the photo. Hollow dashed dot = approximate (state centre)."
   },
   "offline": {
     "onlineSync": "Connected back online. Offline recordings and photos have been synced.",
@@ -385,7 +390,7 @@
     "notUploaded": "No copy saved yet.",
     "uploadBtn": "Upload file",
     "baselineTitle": "3. Baseline Property Photos",
-    "baselineSubtitle": "Take normal-time photos of your house, cattle shed, or fields. In flood time, Gemini compares current photos against this baseline.",
+    "baselineSubtitle": "Take normal-time photos of your house, cattle shed, or fields. In flood time, our AI compares new photos against this baseline.",
     "baselineActive": "Baseline Photo Active",
     "baselineReady": "Ready to provide side-by-side verification during disaster claim review.",
     "replacePhoto": "Replace photo",
@@ -442,5 +447,27 @@
     "uploadFailed": "Upload failed. Please try again.",
     "baselineFailed": "Could not save the before photo. Please try again.",
     "deleteFailed": "Could not delete this document. Please try again."
+  },
+  "schemes": {
+    "title": "Other schemes you may get",
+    "note": "Each one is a separate application. Amounts are a guide; the official office decides.",
+    "central": "Central government",
+    "state": "State government",
+    "ngo": "Helping organisation (NGO)",
+    "about": "about",
+    "papers": "Papers needed:",
+    "ready": "Already saved in your vault",
+    "openSite": "Open official site",
+    "call": "Call",
+    "downloadForm": "Download pre-filled form (PDF)"
+  },
+  "docs": {
+    "aadhaar": "Aadhaar card",
+    "ration_card": "Ration card",
+    "land_record": "Land record",
+    "bank_passbook": "Bank passbook",
+    "house_ownership": "House ownership proof",
+    "voter_id": "Voter ID",
+    "death_certificate": "Death certificate"
   }
 }

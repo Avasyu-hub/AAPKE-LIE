@@ -19,7 +19,7 @@ log = logging.getLogger("aapke_liye")
 
 app = FastAPI(
     title="Aapke Liye (आपके लिए) — Standalone Disaster Relief Infrastructure",
-    description="Unified Backend & APIs powered by Firebase Firestore and Google Gemini AI.",
+    description="Aapke Liye backend: disaster relief claims, family vault, AI voice and photo checks.",
     version="2.0.0",
 )
 

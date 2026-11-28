@@ -1,6 +1,6 @@
 # 🤝 Aapke Liye (आपके लिए) — Final Local Version
 
-This folder is the complete Aapke Liye app: a **FastAPI backend** (Firebase Firestore + Google Gemini) and a **React frontend**, connected through environment variables. It has no cloud or Vercel deployment files; it runs on your own computer.
+This folder is the complete Aapke Liye app: a **FastAPI backend** (Firebase Firestore + Google Gemini) and a **React frontend**, connected through environment variables. It runs on your own computer, and can be put online on **Render** (see *Deploy on Render* below).
 
 ---
 
@@ -149,3 +149,21 @@ gcloud auth application-default login
 ```
 
 If the app shows *"Cannot reach the Aapke Liye server"*, the backend is not running or `VITE_API_URL` points to the wrong address.
+
+## 🌐 Deploy on Render
+
+One Render web service runs **both** the website and the API from the same address (faster: no extra browser CORS checks).
+Files: `Dockerfile` (builds the website, then runs the backend), `render.yaml` (Render settings), `.dockerignore` (keeps `.env` secrets out).
+
+1. Push this folder to a GitHub repository (the `.env` files are git-ignored and are **not** uploaded).
+2. On render.com: **New → Blueprint**, pick the repository. Render reads `render.yaml`:
+   region **Singapore** (closest to India), plan **Starter** (always awake), a 1 GB disk at `/var/data` for photos and vault files.
+3. Type the secrets Render asks for (copy them from your `backend/.env`):
+   `GEMINI_API_KEY`, `STAFF_API_KEYS`, `DASHBOARD_API_KEY`, `MESH_PRIVATE_KEY`, `MESH_RECEIPT_KEY`.
+4. `GOOGLE_CREDENTIALS_JSON`: Render is not Google Cloud, so the database needs a key. In Google Cloud Console →
+   IAM → Service accounts, create one with the **Cloud Datastore User** role, add a JSON key, and paste the whole JSON here.
+5. After the first deploy, set `FRONTEND_ORIGINS` to your Render address (e.g. `https://aapke-liye.onrender.com`).
+
+The website uses the same address for the API automatically (`VITE_API_URL` is empty in the build).
+The free plan also works, but it sleeps after 15 minutes and takes 30–60 seconds to wake up, and uploaded files are lost on restart.
+

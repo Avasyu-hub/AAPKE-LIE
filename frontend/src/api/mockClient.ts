@@ -60,7 +60,7 @@ export async function uploadAudio(
   if (onProgressMsg) onProgressMsg('Transcribing dialect & emotional speech…');
   await new Promise((res) => setTimeout(res, 800));
 
-  if (onProgressMsg) onProgressMsg('Gemini is extracting losses & matching SDRF norms…');
+  if (onProgressMsg) onProgressMsg('Our AI is reading your losses & matching SDRF norms…');
   await new Promise((res) => setTimeout(res, 900));
 
   currentClaimState.transcript =
@@ -109,7 +109,7 @@ export async function uploadPhoto(
       status: 'complete',
       damage_level: 'severe',
       gemini_reason:
-        'Gemini Visual Assessment: Heavy structural mud erosion, collapsed bamboo thatch and standing flood watermark exceeding 3.5 feet visible.',
+        'AI photo check: Heavy structural mud erosion, collapsed bamboo thatch and standing flood watermark exceeding 3.5 feet visible.',
       gps_valid: true,
       time_valid: true,
       exif_valid: true,

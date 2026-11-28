@@ -279,10 +279,15 @@ function toRelief(r: any): ReliefSummary | null {
     total: r.total || 0,
     currency: 'INR',
     breakdown,
-    matched_schemes: ['SDRF', ...others.map((s) => (s.scheme_code === 'PMAY_G_DISASTER' ? 'PMAY-G' : s.scheme_code))],
+    matched_schemes: [
+      'SDRF',
+      ...others
+        .filter((s) => s.provider !== 'ngo')
+        .map((s) => (s.scheme_code === 'PMAY_G_DISASTER' ? 'PMAY-G' : String(s.scheme_code).replace(/_/g, '-'))),
+    ],
     estimate_only: r.estimate_only,
     claimed_total: r.claimed_total ?? null,
-    may_also_qualify: others,
+    may_also_qualify: others.map((s) => ({ ...s, scheme_name: s.scheme_name || s.name })),
   } as ReliefSummary;
 }
 
@@ -403,7 +408,7 @@ export async function uploadAudio(claimId: string, audioBlob: Blob, onProgressMs
     });
     const local = await getOfflineClaim(claimId);
     if (local) {
-      local.transcript = 'Voice note recorded locally on device. Will be processed by Gemini when signal returns.';
+      local.transcript = 'Voice note recorded locally on device. It will be understood when the signal returns.';
       local.recordings = [{ id: Date.now(), status: 'pending' }];
       await saveOfflineClaim(local);
       return local;

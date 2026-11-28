@@ -47,7 +47,7 @@ export const HowItWorks: React.FC = () => {
       title: t('howItWorks.step3Title', '3. Get verified claim form'),
       desc: t(
         'howItWorks.step3Desc',
-        'Gemini maps your losses to exact SDRF compensation norms and suggests legal proof substitutions for any lost identity papers.'
+        'Our AI maps your losses to exact SDRF compensation norms and suggests legal proof substitutions for any lost identity papers.'
       ),
       icon: <FileCheck2 size={24} />,
       accentColor: '#2563EB', // Royal River Blue
@@ -386,7 +386,7 @@ export const HowItWorks: React.FC = () => {
               <div style={{ fontSize: '0.98rem', color: '#92400E', fontWeight: 600 }}>
                 {t(
                   'howItWorks.bannerGemini',
-                  'Gemini translates your spoken dialect directly into official government SDRF norms.'
+                  'Our AI turns your spoken dialect directly into official government SDRF norms.'
                 )}
               </div>
             </div>
