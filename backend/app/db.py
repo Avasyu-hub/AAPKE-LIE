@@ -6,6 +6,7 @@ import logging
 import os
 import subprocess
 import threading
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -33,6 +34,11 @@ def _get_credentials():
         except Exception as e:
             log.error("GOOGLE_CREDENTIALS_JSON is set but could not be loaded: %s", e)
 
+    # On Render (or any non-Google host) there is no Google metadata server or gcloud CLI.
+    # Probing them only waits for timeouts, so stop here.
+    if os.getenv("RENDER"):
+        return None
+
     # 1. Standard Google credentials
     try:
         from google.auth import default
@@ -57,6 +63,7 @@ def _get_credentials():
 class FirestoreDatabase:
     def __init__(self):
         self._client: Optional[firestore.Client] = None
+        self._failed_at: float = 0.0  # when connecting last failed; don't retry on every request
         self._lock = threading.Lock()
         self._memory_claims: Dict[str, Dict[str, Any]] = {}
         self._memory_households: Dict[str, Dict[str, Any]] = {}
@@ -67,15 +74,23 @@ class FirestoreDatabase:
     def get_client(self) -> Optional[firestore.Client]:
         if self._client is not None:
             return self._client
+        # After a failed connect, use the memory cache for 5 minutes instead of
+        # waiting on Google timeouts in every request (this made every page ~25 s slow).
+        if self._failed_at and time.monotonic() - self._failed_at < 300:
+            return None
         with self._lock:
-            if self._client is None:
+            if self._client is None and not (self._failed_at and time.monotonic() - self._failed_at < 300):
                 try:
                     creds = _get_credentials()
+                    if creds is None:
+                        raise RuntimeError("no Google credentials found (set GOOGLE_CREDENTIALS_JSON)")
                     self._client = firestore.Client(project=config.PROJECT_ID, credentials=creds)
+                    self._failed_at = 0.0
                     log.info("Connected to Firestore on project %s", config.PROJECT_ID)
                 except Exception as e:
                     log.error("Failed to connect to Firestore: %s. Using local fallback cache.", e)
                     self._client = None
+                    self._failed_at = time.monotonic()
         return self._client
 
     # ---------------- Claims ----------------
