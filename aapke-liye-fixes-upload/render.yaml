@@ -1,0 +1,45 @@
+# Render Blueprint for Aapke Liye (Render dashboard > New > Blueprint, pick this repo).
+# One web service serves the website + API. Singapore is Render's closest region to India.
+services:
+  - type: web
+    name: aapke-liye
+    runtime: docker
+    region: singapore
+    # "free" sleeps after 15 min without visits (~1 min wake-up) and has no disk.
+    # "starter" (paid) stays awake and allows the disk below.
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    # Paid plans only: uncomment to keep local files across restarts.
+    # disk:
+    #   name: aapke-liye-storage
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    envVars:
+      - key: STORAGE_DIR
+        value: /tmp/storage
+      - key: GOOGLE_CLOUD_PROJECT
+        value: trusty-obelisk-515402-p3
+      - key: PROJECT_ID
+        value: trusty-obelisk-515402-p3
+      - key: GEMINI_MODELS
+        value: gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.8-flash
+      # Set this to your Render address after the first deploy, e.g. https://aapke-liye.onrender.com
+      - key: FRONTEND_ORIGINS
+        sync: false
+      # Secrets: you type these in the Render dashboard. They are never stored in git.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CREDENTIALS_JSON
+        sync: false
+      - key: STAFF_API_KEYS
+        sync: false
+      - key: DASHBOARD_API_KEY
+        sync: false
+      - key: MESH_PRIVATE_KEY
+        sync: false
+      - key: MESH_RECEIPT_KEY
+        sync: false
+      # Free plan wipes local files on every restart -> photos/vault files must go to Cloudinary
+      - key: CLOUDINARY_URL
+        sync: false
