@@ -38,6 +38,8 @@ import {
 } from '../utils/indexedDB';
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+/** Server file links can be relative (/storage/...) or already full (Cloudinary https://...). */
+const absUrl = (u?: string | null) => (!u ? '' : /^https?:\/\//.test(u) ? u : `${API_URL}${u}`);
 export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
 
 // ---------- error type the pages can show ----------
@@ -205,7 +207,7 @@ function toPhoto(p: any): PhotoOut {
     lat: p.lat,
     lon: p.lon,
     taken_at: p.taken_at,
-    url: photoPreviews[p.sha256] || p.url,
+    url: photoPreviews[p.sha256] || absUrl(p.url),
     duplicate_of_claim_id: p.duplicate_of_claim_id,
     verification: {
       ...v,
@@ -311,7 +313,7 @@ function toClaim(c: any): ClaimOut {
       suggestions: p.alternatives || p.suggestions || [],
     })),
     photos: (c.photos || []).map(toPhoto),
-    pdf_url: c.pdf_url ? `${API_URL}${c.pdf_url}` : null,
+    pdf_url: c.pdf_url ? absUrl(c.pdf_url) : null,
   } as ClaimOut;
 }
 
@@ -811,7 +813,7 @@ export async function getHousehold(id: string): Promise<Household | null> {
         household_id: id,
         doc_type: d.doc_type,
         filename: `${d.doc_type}.${(d.content_type || 'application/pdf').split('/')[1] || 'bin'}`,
-        file_url: `${API_URL}${d.file_url}`,
+        file_url: absUrl(d.file_url),
         source: d.source || 'upload', // 'upload' | 'digilocker_mock' (show as "DigiLocker (demo)")
         uploaded_at: d.created_at || new Date().toISOString(),
         verified: false, // nothing in the vault is checked by an official yet
@@ -880,7 +882,7 @@ export async function uploadVaultDocument(householdId: string, file: File, docTy
     household_id: householdId,
     doc_type: docType,
     filename: file.name,
-    file_url: `${API_URL}${created.file_url}`,
+    file_url: absUrl(created.file_url),
     source: created.source || 'upload',
     uploaded_at: created.created_at || new Date().toISOString(),
     verified: false,

@@ -116,7 +116,10 @@ async def get_document_file(
     if not doc:
         raise HTTPException(404, "Document not found")
 
-    file_bytes = await image_storage.storage_service.read_file(doc.get("path") or doc.get("file_url"))
+    try:
+        file_bytes = await image_storage.storage_service.read_file(doc.get("path"), doc.get("file_url"))
+    except Exception:
+        raise HTTPException(404, "This file is no longer stored on the server. Please upload it again.")
     return Response(content=file_bytes, media_type=doc.get("content_type", "image/jpeg"))
 
 

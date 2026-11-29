@@ -226,6 +226,7 @@ async def upload_photo(
 
     claim["photos"].append(photo_record)
     db.save_claim(claim_id, claim)
+    db.index_photo(digest, claim_id)
     db.log_audit(claim_id, "photo_uploaded", photo_id=photo_record["id"], damage=verification.get("damage_level"))
     return claim
 
@@ -241,7 +242,7 @@ async def reverify_photo(
     if not photo:
         raise HTTPException(404, "Photo not found")
 
-    photo_bytes = await image_storage.storage_service.read_file(photo["path"])
+    photo_bytes = await image_storage.storage_service.read_file(photo.get("path"), photo.get("url"))
     verification = await vision_service.verify_damage_photo(
         photo_bytes, disaster_type=claim.get("disaster_type") or "disaster"
     )
@@ -275,9 +276,9 @@ async def link_household(
     baseline = next((d for d in household.get("documents", []) if d.get("doc_type") == "baseline_photo"), None)
     if baseline:
         try:
-            base_bytes = await image_storage.storage_service.read_file(baseline.get("file_url"))
+            base_bytes = await image_storage.storage_service.read_file(baseline.get("path"), baseline.get("file_url"))
             for p in claim.get("photos", []):
-                p_bytes = await image_storage.storage_service.read_file(p.get("path"))
+                p_bytes = await image_storage.storage_service.read_file(p.get("path"), p.get("url"))
                 comp = await vision_service.compare_photos(base_bytes, baseline.get("content_type", "image/jpeg"), p_bytes, "image/jpeg")
                 p["verification"]["before_after"] = comp
         except Exception as e:

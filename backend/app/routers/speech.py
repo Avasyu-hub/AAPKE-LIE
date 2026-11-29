@@ -12,7 +12,11 @@ router = APIRouter(tags=["speech"])
 async def read_speech(body: SpeechRequest):
     if body.language not in config.SUPPORTED_LANGUAGES:
         body.language = "en"
-    mp3_data = await tts_service.generate_speech(body.text, body.language)
+    try:
+        mp3_data = await tts_service.generate_speech(body.text, body.language)
+    except Exception:
+        # The app then falls back to the phone's own voice
+        raise HTTPException(503, "Speech service is busy, please try again")
     return Response(
         content=mp3_data,
         media_type="audio/mpeg",

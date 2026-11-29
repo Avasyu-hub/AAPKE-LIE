@@ -218,15 +218,36 @@ class FirestoreDatabase:
 
     # ---------------- Fraud Detection & Cross-Claim Duplicates ----------------
     def find_duplicate_photo(self, sha256_hash: str, current_claim_id: str) -> Optional[str]:
-        """Finds if a photo with this sha256 was used in another claim."""
-        all_claims = self.list_claims(limit=500)
-        for claim in all_claims:
+        """Finds if a photo with this sha256 was used in another claim.
+        Uses a small `photo_hashes/{sha256}` index (1 Firestore read) instead of
+        reading up to 500 claims on every upload."""
+        client = self.get_client()
+        if client:
+            try:
+                doc = client.collection("photo_hashes").document(sha256_hash).get()
+                if doc.exists:
+                    other = (doc.to_dict() or {}).get("claim_id")
+                    if other and other != current_claim_id:
+                        return other
+            except Exception as e:
+                log.error("Firestore photo hash lookup failed: %s", e)
+        for claim in self._memory_claims.values():
             if claim.get("id") == current_claim_id:
                 continue
             for p in claim.get("photos", []):
                 if p.get("sha256") == sha256_hash:
                     return claim.get("id")
         return None
+
+    def index_photo(self, sha256_hash: str, claim_id: str):
+        """Remembers which claim first used this photo (for duplicate checks)."""
+        client = self.get_client()
+        if client:
+            try:
+                ref = client.collection("photo_hashes").document(sha256_hash)
+                ref.create({"claim_id": claim_id, "at": datetime.now(timezone.utc).isoformat()})
+            except Exception:
+                pass  # already indexed by an earlier claim -> keep the first one
 
     # ---------------- Audit Trail ----------------
     def log_audit(self, claim_id: Optional[str], event: str, actor: str = "system", **extra):

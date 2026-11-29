@@ -5,18 +5,19 @@ services:
     name: aapke-liye
     runtime: docker
     region: singapore
-    # "starter" stays awake (no 30-60 s wake-up wait) and allows a disk. "free" sleeps after 15 min.
-    plan: starter
+    # "free" sleeps after 15 min without visits (~1 min wake-up) and has no disk.
+    # "starter" (paid) stays awake and allows the disk below.
+    plan: free
     healthCheckPath: /health
     autoDeploy: true
-    # Photos and vault papers are saved here, so they survive restarts and new deploys.
-    disk:
-      name: aapke-liye-storage
-      mountPath: /var/data
-      sizeGB: 1
+    # Paid plans only: uncomment to keep local files across restarts.
+    # disk:
+    #   name: aapke-liye-storage
+    #   mountPath: /var/data
+    #   sizeGB: 1
     envVars:
       - key: STORAGE_DIR
-        value: /var/data/storage
+        value: /tmp/storage
       - key: GOOGLE_CLOUD_PROJECT
         value: trusty-obelisk-515402-p3
       - key: PROJECT_ID
@@ -38,4 +39,7 @@ services:
       - key: MESH_PRIVATE_KEY
         sync: false
       - key: MESH_RECEIPT_KEY
+        sync: false
+      # Free plan wipes local files on every restart -> photos/vault files must go to Cloudinary
+      - key: CLOUDINARY_URL
         sync: false

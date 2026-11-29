@@ -6,9 +6,13 @@ import os
 from pathlib import Path
 from typing import List, Dict
 
-try:  # load backend/.env for local runs (optional dependency)
+try:  # load settings files (optional dependency)
     from dotenv import load_dotenv
-    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    _backend = Path(__file__).resolve().parent.parent
+    # backend/.env = local runs; backend/deploy.env = settings shipped with the repo for hosting.
+    # Neither overrides values already set by the hosting platform's environment settings.
+    load_dotenv(_backend / ".env")
+    load_dotenv(_backend / "deploy.env")
 except ImportError:
     pass
 

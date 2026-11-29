@@ -2,6 +2,7 @@
 Real Gemini Multilingual AI Service
 Speech-to-Text, Claim Entity Extraction, and Dynamic Contextual Questioning
 """
+import asyncio
 import base64
 import json
 import logging
@@ -108,7 +109,7 @@ async def process_audio_claim(audio_bytes: bytes, mime_type: str, language: str,
         {"inline_data": {"mime_type": mime_type.split(";")[0], "data": b64_audio}},
     ]
 
-    raw_response = _call_gemini(parts)
+    raw_response = await asyncio.to_thread(_call_gemini, parts)
     if raw_response:
         try:
             data = json.loads(raw_response)
@@ -129,7 +130,7 @@ async def process_text_claim(text: str, language: str, existing_fields: Optional
     prompt = _build_prompt(text, existing_json, language, lang_name)
     parts = [{"text": prompt}]
 
-    raw_response = _call_gemini(parts)
+    raw_response = await asyncio.to_thread(_call_gemini, parts)
     if raw_response:
         try:
             data = json.loads(raw_response)

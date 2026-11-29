@@ -1,6 +1,7 @@
 """
 Real Gemini Vision Photo Damage Verification & Before/After Comparison
 """
+import asyncio
 import base64
 import hashlib
 import io
@@ -107,7 +108,7 @@ Return a valid JSON object:
         {"inline_data": {"mime_type": clean_mime, "data": b64_img}},
     ]
 
-    raw = _call_gemini_vision(parts)
+    raw = await asyncio.to_thread(_call_gemini_vision, parts)
     if raw:
         try:
             res = json.loads(raw)
@@ -164,7 +165,7 @@ Return a valid JSON object:
         {"inline_data": {"mime_type": damage_mime.split(";")[0], "data": b64_dmg}},
     ]
 
-    raw = _call_gemini_vision(parts)
+    raw = await asyncio.to_thread(_call_gemini_vision, parts)
     if raw:
         try:
             res = json.loads(raw)

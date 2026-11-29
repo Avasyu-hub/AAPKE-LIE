@@ -1,6 +1,7 @@
 """
 System Health and Meta Information Router
 """
+from app import image_storage
 from fastapi import APIRouter
 from .. import config, entitlement, proofs, schemes
 from ..db import db
@@ -14,6 +15,8 @@ async def health_check():
     return {
         "ok": True,
         "database": "firebase-firestore" if client else "memory-cache",
+        "file_storage": "cloudinary" if image_storage.CLOUDINARY_AVAILABLE else "local-disk (lost on restart)",
+        "mesh_keys": "persistent" if (config.MESH_PRIVATE_KEY and config.MESH_RECEIPT_KEY) else "temporary (change on restart)",
         "project_id": config.PROJECT_ID,
         "project_number": config.PROJECT_NUMBER,
         "ai_engine": "AI language model",

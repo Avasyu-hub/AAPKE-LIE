@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -31,7 +32,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"],
+    max_age=86400,  # browser remembers the CORS check for a day (fewer extra requests)
 )
+# Compress JS/CSS/JSON responses (the website bundle is ~750 KB raw, ~250 KB gzipped)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # Include core routers
 app.include_router(claims.router)
@@ -63,17 +67,30 @@ if not DIST_DIR.exists():
         DIST_DIR = container_dist
 
 if DIST_DIR.exists() and (DIST_DIR / "index.html").exists():
+    class _ImmutableStatic(StaticFiles):
+        """Vite file names contain a content hash, so browsers may cache them for a year."""
+        async def get_response(self, path, scope):
+            resp = await super().get_response(path, scope)
+            if resp.status_code == 200:
+                resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return resp
+
     assets_dir = DIST_DIR / "assets"
     if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+        app.mount("/assets", _ImmutableStatic(directory=str(assets_dir)), name="assets")
+
+    _NO_CACHE = {"Cache-Control": "no-cache"}
+    _DIST_ROOT = DIST_DIR.resolve()
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
         # Allow API routes to be handled by routers
-        file_path = DIST_DIR / full_path
-        if file_path.exists() and file_path.is_file():
-            return FileResponse(file_path)
-        return FileResponse(DIST_DIR / "index.html")
+        file_path = (DIST_DIR / full_path).resolve()
+        if file_path.is_file() and _DIST_ROOT in file_path.parents:
+            # index.html / sw.js must always be re-checked so new deploys show up
+            headers = _NO_CACHE if file_path.name in ("index.html", "sw.js", "registerSW.js", "manifest.webmanifest") else {"Cache-Control": "public, max-age=86400"}
+            return FileResponse(file_path, headers=headers)
+        return FileResponse(DIST_DIR / "index.html", headers=_NO_CACHE)
 
 
 if __name__ == "__main__":
