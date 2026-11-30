@@ -12,6 +12,7 @@ import i18n from '../i18n';
 import * as mesh from '../utils/mesh.js';
 import * as relay from '../utils/meshNative';
 import {
+  CaptureMeta,
   ClaimCreate,
   ClaimCreated,
   ClaimFields,
@@ -212,6 +213,8 @@ function toPhoto(p: any): PhotoOut {
     taken_at: p.taken_at,
     url: photoPreviews[p.sha256] || absUrl(p.url),
     duplicate_of_claim_id: p.duplicate_of_claim_id,
+    accuracy_m: p.accuracy_m ?? p.capture?.accuracy_m ?? null,
+    capture: p.capture || null,
     verification: {
       ...v,
       status: v.status === 'complete' ? 'complete' : 'pending',
@@ -222,7 +225,7 @@ function toPhoto(p: any): PhotoOut {
           : 'Photo saved. Checking is not available right now; it will be checked again.',
       gps_valid: v.gps_ok ?? v.gps_valid,
       time_valid: v.timestamp_ok ?? v.time_valid,
-      exif_valid: (v.gps_ok && v.timestamp_ok) ?? v.exif_valid,
+      captured_in_app: !!(v.captured_in_app || p.capture?.in_app),
       duplicate: v.duplicate,
       before_after: v.before_after,
       comparison: v.comparison,
@@ -477,31 +480,52 @@ export async function retryAudio(claimId: string): Promise<ClaimOut> {
   return toClaim(await request<any>(`/claims/${claimId}/audio/retry`, { method: 'POST', claimId }));
 }
 
-export async function uploadPhoto(claimId: string, file: File, lat?: number, lon?: number, takenAt?: string): Promise<ClaimOut> {
-  if (DEMO_MODE) return mock.uploadPhoto(claimId, file, lat, lon, takenAt);
+/** One-time code for the next in-app photo (proves the photo was taken after this moment). */
+export async function getPhotoNonce(claimId: string): Promise<string | null> {
+  if (DEMO_MODE || claimId.startsWith('offline-') || !navigator.onLine) return null;
+  try {
+    const res = await request<{ nonce: string }>(`/claims/${claimId}/photo-nonce`, { claimId });
+    return res.nonce || null;
+  } catch {
+    return null; // offline or server busy: the photo keeps the phone's time instead
+  }
+}
+
+/** Uploads a photo taken with the in-app camera. `capture` is the signed proof made at the click
+ *  (photo fingerprint + GPS + time); the server refuses photos without it. */
+export async function uploadPhoto(claimId: string, file: File, capture: CaptureMeta): Promise<ClaimOut> {
+  if (DEMO_MODE) return mock.uploadPhoto(claimId, file, capture);
 
   const digest = await sha256Hex(file);
   const localUrl = URL.createObjectURL(file);
   if (digest) photoPreviews[digest] = localUrl;
 
+  const queueMeta = {
+    name: file.name,
+    lat: capture.lat,
+    lon: capture.lon,
+    accuracy_m: capture.accuracy_m,
+    taken_at: capture.captured_at,
+    captured_in_app: true,
+    capture_proof: capture.proof,
+    capture_sig: capture.sig,
+  };
+
   if (claimId.startsWith('offline-') || !navigator.onLine) {
-    await queueOfflineItem({
-      type: 'photo',
-      claimId,
-      blob: file,
-      metadata: { name: file.name, lat, lon, taken_at: takenAt || new Date().toISOString() },
-    });
+    await queueOfflineItem({ type: 'photo', claimId, blob: file, metadata: queueMeta });
     const local = await getOfflineClaim(claimId);
     if (local) {
       const offlinePhoto: PhotoOut = {
         id: Date.now(),
         sha256: digest || `offline_${Date.now()}`,
-        lat: lat ?? null,
-        lon: lon ?? null,
-        taken_at: takenAt || new Date().toISOString(),
+        lat: capture.lat,
+        lon: capture.lon,
+        accuracy_m: capture.accuracy_m,
+        taken_at: capture.captured_at,
         url: localUrl,
         verification: {
           status: 'pending',
+          captured_in_app: true,
           gemini_reason: 'Saved on this phone. It will be checked when the signal returns.',
         },
       };
@@ -513,22 +537,16 @@ export async function uploadPhoto(claimId: string, file: File, lat?: number, lon
 
   const form = new FormData();
   form.append('photo', file);
-  if (lat != null) form.append('lat', String(lat));
-  if (lon != null) form.append('lon', String(lon));
-  form.append('taken_at', takenAt || new Date(file.lastModified || Date.now()).toISOString());
+  form.append('capture_proof', capture.proof);
+  form.append('capture_sig', capture.sig);
 
   try {
     const claim = toClaim(await request<any>(`/claims/${claimId}/photos`, { method: 'POST', body: form, claimId }));
     await saveOfflineClaim(claim);
     return claim;
   } catch (err) {
-    if (!isNetworkError(err)) throw err; // e.g. too large, wrong type, 10-photo limit
-    await queueOfflineItem({
-      type: 'photo',
-      claimId,
-      blob: file,
-      metadata: { name: file.name, lat, lon, taken_at: takenAt },
-    });
+    if (!isNetworkError(err)) throw err; // e.g. refused proof, too large, 10-photo limit
+    await queueOfflineItem({ type: 'photo', claimId, blob: file, metadata: queueMeta });
     return (await getOfflineClaim(claimId)) || (await getClaim(claimId));
   }
 }

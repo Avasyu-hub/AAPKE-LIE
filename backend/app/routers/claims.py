@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
-from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch
+from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch, capture_proof
 from ..db import db
 from ..schemas import ClaimCreate, ClaimFieldsUpdate, ClaimText, HouseholdLink
 
@@ -169,15 +169,25 @@ async def send_text(
     return claim
 
 
+@router.get("/{claim_id}/photo-nonce")
+def photo_nonce(claim_id: str, x_claim_token: Optional[str] = Header(None)):
+    """One-time code the app camera puts into the next photo's signed proof. A photo carrying it
+    was certainly taken after this moment, so its time is server-verified."""
+    _get_claim_with_auth(claim_id, x_claim_token)
+    return capture_proof.issue_nonce(claim_id)
+
+
 @router.post("/{claim_id}/photos")
 async def upload_photo(
     claim_id: str,
     photo: UploadFile = File(...),
-    lat: Optional[float] = Form(None),
-    lon: Optional[float] = Form(None),
-    taken_at: Optional[str] = Form(None),
+    capture_proof_json: Optional[str] = Form(None, alias="capture_proof"),
+    capture_sig: Optional[str] = Form(None),
     x_claim_token: Optional[str] = Header(None),
 ):
+    """Damage photos are accepted only from the in-app camera: each carries a proof signed on the
+    phone (photo fingerprint + GPS + time). Gallery files, old photos and edited copies are refused.
+    GPS and time come only from that proof, never from form fields or the file's EXIF."""
     claim = _get_claim_with_auth(claim_id, x_claim_token)
     if claim.get("status") != "Draft":
         raise HTTPException(409, "Claim has already been submitted")
@@ -190,14 +200,14 @@ async def upload_photo(
         if p.get("sha256") == digest:
             return claim
 
+    try:
+        capture = capture_proof.check(photo_bytes, capture_proof_json, capture_sig, claim)
+    except capture_proof.ProofError as e:
+        db.log_audit(claim_id, "photo_rejected", reason=str(e))
+        raise HTTPException(422, str(e))
+
     # Check cross-claim duplicate
     dup_claim = db.find_duplicate_photo(digest, current_claim_id=claim_id)
-
-    # Extract EXIF if not provided
-    exif_lat, exif_lon, exif_time = vision_service.extract_exif_metadata(photo_bytes)
-    final_lat = lat if lat is not None else exif_lat
-    final_lon = lon if lon is not None else exif_lon
-    final_time = taken_at or exif_time or datetime.now(timezone.utc).isoformat()
 
     # Save image (Cloudinary or local)
     url, path = await image_storage.storage_service.save_image(
@@ -209,25 +219,24 @@ async def upload_photo(
         photo_bytes, photo.content_type or "image/jpeg", disaster_type=claim.get("disaster_type") or "disaster"
     )
     verification["duplicate"] = dup_claim is not None
-    verification["gps_ok"] = final_lat is not None and final_lon is not None
-    verification["timestamp_ok"] = final_time is not None
 
     photo_record = {
         "id": len(claim.get("photos", [])) + 1,
         "sha256": digest,
-        "lat": final_lat,
-        "lon": final_lon,
-        "taken_at": final_time,
         "url": url,
         "path": path,
         "duplicate_of_claim_id": dup_claim,
         "verification": verification,
     }
+    capture_proof.apply(photo_record, capture)
 
     claim["photos"].append(photo_record)
     db.save_claim(claim_id, claim)
     db.index_photo(digest, claim_id)
-    db.log_audit(claim_id, "photo_uploaded", photo_id=photo_record["id"], damage=verification.get("damage_level"))
+    db.log_audit(
+        claim_id, "photo_uploaded", photo_id=photo_record["id"], damage=verification.get("damage_level"),
+        time_source=capture["time_source"], flags=capture["flags"],
+    )
     return claim
 
 

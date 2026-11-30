@@ -1,4 +1,5 @@
 import OfficerDocuments from '../components/OfficerDocuments';
+import { PhotoCaptureInfo } from '../components/PhotoCaptureInfo';
 // src/pages/Official.tsx
 import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
@@ -579,35 +580,8 @@ export const Official: React.FC = () => {
                       <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text)' }}>
                         {t('official.photoNum', { id: photo.id, defaultValue: `Photo #${photo.id}` })}
                       </span>
-                      <span
-                        style={{
-                          backgroundColor: 'rgba(42, 123, 76, 0.12)',
-                          color: 'var(--leaf)',
-                          fontSize: '0.8rem',
-                          fontWeight: 700,
-                          padding: '3px 12px',
-                          borderRadius: '999px',
-                        }}
-                      >
-                        {t('official.gpsMatched', {
-                          lat: photo.lat?.toFixed(3),
-                          lon: photo.lon?.toFixed(3),
-                          defaultValue: `✓ GPS Matched (${photo.lat?.toFixed(3)}, ${photo.lon?.toFixed(3)})`,
-                        })}
-                      </span>
-                      <span
-                        style={{
-                          backgroundColor: 'rgba(26, 75, 117, 0.1)',
-                          color: 'var(--primary)',
-                          fontSize: '0.8rem',
-                          fontWeight: 700,
-                          padding: '3px 12px',
-                          borderRadius: '999px',
-                        }}
-                      >
-                        {t('official.exifValid', '✓ EXIF Valid')}
-                      </span>
                     </div>
+                    <PhotoCaptureInfo photo={photo} officer />
 
                     <div style={{ fontSize: '0.92rem', color: 'var(--text)', lineHeight: 1.55 }}>
                       <strong>{t('official.geminiScore', 'AI damage score:')}</strong>{' '}

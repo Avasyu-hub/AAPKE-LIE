@@ -91,7 +91,19 @@ export const OfflineBanner: React.FC = () => {
               const file = new File([item.blob], m.name || 'photo.jpg', {
                 type: item.blob.type || 'image/jpeg',
               });
-              await uploadPhoto(targetClaimId, file, m.lat, m.lon, m.taken_at);
+              if (!m.capture_proof || !m.capture_sig) {
+                // made before the in-app camera existed: the server would refuse it, so drop it
+                console.warn('Queued photo has no in-app camera proof; not sent');
+              } else {
+                await uploadPhoto(targetClaimId, file, {
+                  proof: m.capture_proof,
+                  sig: m.capture_sig,
+                  lat: m.lat ?? null,
+                  lon: m.lon ?? null,
+                  accuracy_m: m.accuracy_m ?? null,
+                  captured_at: m.taken_at,
+                });
+              }
             } else if (item.type === 'mesh_relay' && item.payload) {
               const res = await submitMeshEnvelope(item.payload);
               if (!res.delivered) throw new Error(res.error || 'mesh delivery failed');

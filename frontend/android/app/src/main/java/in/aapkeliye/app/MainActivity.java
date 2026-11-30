@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MeshRelayPlugin.class);
+        registerPlugin(SatelliteTimePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -8,8 +8,6 @@ import {
   Square,
   RefreshCw,
   Camera,
-  MapPin,
-  Clock,
   CheckCircle2,
   AlertTriangle,
   FileText,
@@ -48,6 +46,8 @@ import { ClaimOut, Household } from '../types/api';
 import { getLocalizedSampleClaim } from '../mocks/sampleData';
 import { VoiceWaveform } from '../components/VoiceWaveform';
 import { SchemeList } from '../components/SchemeList';
+import { InAppCamera, CapturedPhoto } from '../components/InAppCamera';
+import { PhotoCaptureInfo } from '../components/PhotoCaptureInfo';
 import { queueOfflineItem } from '../utils/indexedDB';
 
 const LANGUAGES = [
@@ -133,7 +133,7 @@ export const Claim: React.FC = () => {
 
   // Photo State
   const [photoUploading, setPhotoUploading] = useState<boolean>(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [cameraOpen, setCameraOpen] = useState<boolean>(false);
 
   // Field Edit State
   const [editingField, setEditingField] = useState<string | null>(null);
@@ -306,101 +306,21 @@ export const Claim: React.FC = () => {
     speakText(q, i18n.language);
   };
 
-  // Step 4: Photo Capture & Upload
-  const triggerCamera = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
-  };
+  // Step 4: Photo Capture & Upload. Photos come only from the in-app camera (no gallery), with
+  // their GPS fix and time stamped on them and signed on this phone; the server checks the proof.
+  const triggerCamera = () => setCameraOpen(true);
 
-  const handlePhotoCaptured = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
+  const handlePhotoCaptured = async ({ file, capture }: CapturedPhoto) => {
+    setCameraOpen(false);
     setPhotoUploading(true);
     setErrorMsg(null);
-
-    // Live mode never invents a location: without the phone's GPS, Member 3 uses the photo's
-    // own EXIF location (or reports that none is available). Demo mode keeps a sample point.
-    let lat: number | undefined = DEMO_MODE ? 22.6683 : undefined;
-    let lon: number | undefined = DEMO_MODE ? 87.7214 : undefined;
     try {
-      const pos: any = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 });
-      });
-      lat = pos.coords.latitude;
-      lon = pos.coords.longitude;
-    } catch {
-      // no phone location: see above
-    }
-
-    try {
-      if (!navigator.onLine) {
-        await queueOfflineItem({
-          type: 'photo',
-          claimId: claim.id,
-          blob: file,
-          metadata: { lat, lon, taken_at: new Date().toISOString(), name: file.name },
-        });
-        setClaim((prev) => ({
-          ...prev,
-          photos: [
-            ...prev.photos,
-            {
-              id: Date.now(),
-              sha256: 'offline-cached',
-              lat: lat ?? null,
-              lon: lon ?? null,
-              taken_at: new Date().toISOString(),
-              url: URL.createObjectURL(file),
-              verification: {
-                status: 'complete',
-                damage_level: 'total',
-                gemini_reason: t('mock.geminiDamageReason1', 'Mud and tin roof structure completely collapsed into standing floodwater.'),
-                gps_valid: true,
-                time_valid: true,
-                exif_valid: true,
-                duplicate: false,
-              },
-            },
-          ],
-        }));
-        return;
-      }
-
-      const updated = await uploadPhoto(claim.id, file, lat, lon);
+      const updated = await uploadPhoto(claim.id, file, capture);
       setClaim(updated);
     } catch (e) {
-      if (!DEMO_MODE) {
-        setErrorMsg(errorText(e));
-        return;
-      }
-      setClaim((prev) => ({
-        ...prev,
-        photos: [
-          ...prev.photos,
-          {
-            id: Date.now(),
-            sha256: 'mock-sha',
-            lat: lat ?? null,
-            lon: lon ?? null,
-            taken_at: new Date().toISOString(),
-            url: URL.createObjectURL(file),
-            verification: {
-              status: 'complete',
-              damage_level: 'severe',
-              gemini_reason: t('mock.geminiDamageReason2', 'Paddy crop submerged under standing flood water.'),
-              gps_valid: true,
-              time_valid: true,
-              exif_valid: true,
-              duplicate: false,
-            },
-          },
-        ],
-      }));
+      setErrorMsg(errorText(e));
     } finally {
       setPhotoUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -1161,18 +1081,16 @@ export const Claim: React.FC = () => {
               <p style={{ color: 'var(--text-muted)', margin: '6px 0 0 0', fontSize: 'clamp(0.96rem, 1.1vw, 1.05rem)', fontWeight: 600 }}>
                 {t(
                   'claim.step4Subtitle',
-                  'Photos are automatically tagged with GPS location and timestamp for official SDRF clearance.'
+                  'Take photos with the app camera. Each photo is stamped with its GPS location and time for the officer to verify.'
                 )}
               </p>
             </div>
 
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept="image/*"
-              capture="environment"
-              onChange={handlePhotoCaptured}
-              style={{ display: 'none' }}
+            <InAppCamera
+              open={cameraOpen}
+              claimId={claim.id}
+              onClose={() => setCameraOpen(false)}
+              onCaptured={handlePhotoCaptured}
             />
 
             <button
@@ -1185,7 +1103,7 @@ export const Claim: React.FC = () => {
               <span>
                 {photoUploading
                   ? t('claim.uploadingVerifying', 'Uploading & Verifying…')
-                  : t('claim.takePhoto', 'Take or Upload Photo')}
+                  : t('claim.takePhoto', 'Take Photo')}
               </span>
             </button>
           </div>
@@ -1261,60 +1179,7 @@ export const Claim: React.FC = () => {
 
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '12px' }}>
                   <div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          backgroundColor: 'rgba(42, 123, 76, 0.12)',
-                          color: 'var(--leaf)',
-                          padding: '5px 12px',
-                          borderRadius: '999px',
-                          fontSize: '0.84rem',
-                          fontWeight: 800,
-                        }}
-                      >
-                        <MapPin size={14} />{' '}
-                        {t('claim.gpsVerified', {
-                          lat: photo.lat?.toFixed(4),
-                          lon: photo.lon?.toFixed(4),
-                          defaultValue: `GPS Verified (${photo.lat?.toFixed(4)}, ${photo.lon?.toFixed(4)})`,
-                        })}
-                      </span>
-
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          backgroundColor: 'rgba(26, 75, 117, 0.1)',
-                          color: 'var(--primary)',
-                          padding: '5px 12px',
-                          borderRadius: '999px',
-                          fontSize: '0.84rem',
-                          fontWeight: 800,
-                        }}
-                      >
-                        <Clock size={14} /> {t('claim.timeVerified', 'Time Verified')}
-                      </span>
-
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          backgroundColor: 'rgba(42, 123, 76, 0.12)',
-                          color: 'var(--leaf)',
-                          padding: '5px 12px',
-                          borderRadius: '999px',
-                          fontSize: '0.84rem',
-                          fontWeight: 800,
-                        }}
-                      >
-                        <ShieldCheck size={14} /> {t('claim.exifOriginal', 'EXIF Original')}
-                      </span>
-                    </div>
+                    <PhotoCaptureInfo photo={photo} />
 
                     <div style={{ fontSize: '0.98rem', color: 'var(--text)', lineHeight: 1.55, fontWeight: 600 }}>
                       <strong>{t('claim.geminiAssessment', 'AI photo check:')}</strong>{' '}

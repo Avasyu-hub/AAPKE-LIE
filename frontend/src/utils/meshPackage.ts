@@ -99,17 +99,22 @@ export async function buildClaimPackage(
 
   const photos: any[] = [];
   for (const q of queue.filter((x) => x.type === 'photo' && x.blob)) {
-    const small = await compressImage(q.blob!);
     const m = q.metadata || {};
+    // Only in-app camera photos travel: the server refuses any photo without the signed proof.
+    // The photo is sent exactly as signed (the camera already made it small); re-compressing it
+    // would change its fingerprint and break the proof.
+    if (!m.capture_proof || !m.capture_sig) continue;
     photos.push({
-      bytes: await bytesOf(small),
-      content_type: small.type || 'image/jpeg',
+      bytes: await bytesOf(q.blob!),
+      content_type: q.blob!.type || 'image/jpeg',
       filename: m.name || 'photo.jpg',
       lat: typeof m.lat === 'number' ? m.lat : null,
       lon: typeof m.lon === 'number' ? m.lon : null,
       accuracy_m: typeof m.accuracy_m === 'number' ? m.accuracy_m : null,
       taken_at: m.taken_at || null,
-      captured_in_app: !!m.captured_in_app,
+      captured_in_app: true,
+      capture_proof: m.capture_proof,
+      capture_sig: m.capture_sig,
     });
   }
 

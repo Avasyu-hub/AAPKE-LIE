@@ -134,13 +134,15 @@ export const MOCK_SAMPLE_CLAIM: ClaimOut = {
       lat: 22.6683,
       lon: 87.7214,
       taken_at: "2026-10-15T09:42:00.000Z",
+      accuracy_m: 9,
+      capture: { in_app: true, captured_at: "2026-10-15T09:42:00.000Z", time_source: "server", server_window: { from: "2026-10-15T09:42:00.000Z", to: "2026-10-15T09:42:00.000Z" }, lat: 22.6683, lon: 87.7214, accuracy_m: 9, device: "demo-phone-01", flags: [], flag_text: [] },
       verification: {
         status: "complete",
         damage_level: "total",
         gemini_reason: "Mud and tin roof structure completely collapsed into standing floodwater. Water mark exceeds 4 feet on remaining mud wall.",
         gps_valid: true,
         time_valid: true,
-        exif_valid: true,
+        captured_in_app: true,
         duplicate: false
       }
     },
@@ -150,13 +152,15 @@ export const MOCK_SAMPLE_CLAIM: ClaimOut = {
       lat: 22.6685,
       lon: 87.7219,
       taken_at: "2026-10-15T09:48:00.000Z",
+      accuracy_m: 9,
+      capture: { in_app: true, captured_at: "2026-10-15T09:48:00.000Z", time_source: "server", server_window: { from: "2026-10-15T09:48:00.000Z", to: "2026-10-15T09:48:00.000Z" }, lat: 22.6685, lon: 87.7219, accuracy_m: 9, device: "demo-phone-01", flags: [], flag_text: [] },
       verification: {
         status: "complete",
         damage_level: "severe",
         gemini_reason: "Submerged paddy crop showing heavy siltation and decaying standing stalks under river water.",
         gps_valid: true,
         time_valid: true,
-        exif_valid: true,
+        captured_in_app: true,
         duplicate: false
       }
     }
@@ -253,13 +257,15 @@ export const MOCK_STAFF_CLAIMS: StaffClaimOut[] = [
         lat: 22.6102,
         lon: 87.7011,
         taken_at: "2026-10-16T11:00:00Z",
+        accuracy_m: 9,
+        capture: { in_app: true, captured_at: "2026-10-16T11:00:00Z", time_source: "server", server_window: { from: "2026-10-16T11:00:00Z", to: "2026-10-16T11:00:00Z" }, lat: 22.6102, lon: 87.7011, accuracy_m: 9, device: "demo-phone-01", flags: [], flag_text: [] },
         verification: {
           status: "complete",
           damage_level: "partial",
           gemini_reason: "Mud wall crack on eastern boundary. Roof thatch partially blown off.",
           gps_valid: true,
           time_valid: true,
-          exif_valid: true,
+          captured_in_app: true,
           duplicate: false
         },
         duplicate_of_claim_id: null
@@ -290,13 +296,15 @@ export const MOCK_STAFF_CLAIMS: StaffClaimOut[] = [
         lat: 22.6683,
         lon: 87.7214,
         taken_at: "2026-10-15T09:42:00.000Z",
+        accuracy_m: 9,
+        capture: { in_app: true, captured_at: "2026-10-15T09:42:00.000Z", time_source: "server", server_window: { from: "2026-10-15T09:42:00.000Z", to: "2026-10-15T09:42:00.000Z" }, lat: 22.6683, lon: 87.7214, accuracy_m: 9, device: "demo-phone-01", flags: [], flag_text: [] },
         verification: {
           status: "complete",
           damage_level: "total",
           gemini_reason: "Flagged: Same photo hash already submitted in claim CLM-2026-WB-8492.",
           gps_valid: true,
           time_valid: true,
-          exif_valid: true,
+          captured_in_app: true,
           duplicate: true
         },
         duplicate_of_claim_id: "CLM-2026-WB-8492"

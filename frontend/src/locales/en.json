@@ -143,8 +143,8 @@
     "back": "Back",
     "nextPhotos": "Next: Add Damage Photos",
     "step4Title": "Add Damage Photos",
-    "step4Subtitle": "Photos are automatically tagged with GPS location and timestamp for official SDRF clearance.",
-    "takePhoto": "Take or Upload Photo",
+    "step4Subtitle": "Take photos with the app camera. Each photo is stamped with its GPS location and time for the officer to verify.",
+    "takePhoto": "Take Photo",
     "uploadingVerifying": "Uploading & Verifying…",
     "photoAlt": "Damage evidence",
     "photoEvidenceLabel": "Damage Evidence Photo #{{id}}",
@@ -555,5 +555,35 @@
       "send": "Request",
       "retry": "Check DigiLocker again"
     }
+  },
+  "camera": {
+    "title": "Take damage photo",
+    "close": "Close camera",
+    "shoot": "Take photo",
+    "retake": "Retake",
+    "use": "Use this photo",
+    "unsupported": "This browser cannot open the camera. Please use the Aapke Liye app or a phone browser.",
+    "denied": "Camera access is needed. Allow the camera for Aapke Liye in your phone settings, then try again. Photos can only be taken with the app camera.",
+    "failed": "Could not take the photo. Please try again.",
+    "stampNoGps": "Location not available",
+    "gpsFix": "{{lat}}, {{lon}} ±{{acc}} m",
+    "gpsOff": "Location is off. Turn on location for an accepted photo.",
+    "gpsWaiting": "Finding your location…",
+    "waitHint": "Wait a moment for the location, so officers can verify the photo.",
+    "hint": "Time and location are stamped on the photo and signed on this phone."
+  },
+  "capture": {
+    "inApp": "Taken with app camera",
+    "notInApp": "Not taken with app camera",
+    "gps": "{{lat}}, {{lon}} (±{{acc}} m)",
+    "noGps": "No location",
+    "timePending": "checked when online",
+    "timeServer": "time verified by server",
+    "timePhone": "time from phone",
+    "window": "Certainly taken between {{from}} and {{to}}",
+    "device": "Phone ID {{id}}",
+    "openMap": "Open location on map",
+    "timeSatellite": "time from GPS satellites",
+    "phoneClock": "The phone's clock said {{time}}"
   }
 }

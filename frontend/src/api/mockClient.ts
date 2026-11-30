@@ -11,6 +11,7 @@ import {
   StaffClaimOut,
   StatusOut,
   VaultDocument,
+  CaptureMeta,
 } from '../types/api';
 import {
   MOCK_CLAIM_ID,
@@ -89,13 +90,10 @@ export async function retryAudio(claimId: string): Promise<ClaimOut> {
   return { ...currentClaimState };
 }
 
-export async function uploadPhoto(
-  claimId: string,
-  file: File,
-  lat?: number,
-  lon?: number,
-  takenAt?: string
-): Promise<ClaimOut> {
+export async function uploadPhoto(claimId: string, file: File, capture?: CaptureMeta): Promise<ClaimOut> {
+  const lat = capture?.lat ?? undefined;
+  const lon = capture?.lon ?? undefined;
+  const takenAt = capture?.captured_at;
   await new Promise((res) => setTimeout(res, 600));
 
   const newPhoto: PhotoOut = {
@@ -104,6 +102,11 @@ export async function uploadPhoto(
     lat: lat ?? 22.6683,
     lon: lon ?? 87.7214,
     taken_at: takenAt ?? new Date().toISOString(),
+    accuracy_m: capture?.accuracy_m ?? 12,
+    capture: capture
+      ? { in_app: true, captured_at: capture.captured_at, time_source: 'server', lat: lat ?? null, lon: lon ?? null,
+          accuracy_m: capture.accuracy_m, device: 'demo-phone', flags: [], flag_text: [] }
+      : null,
     url: URL.createObjectURL(file),
     verification: {
       status: 'complete',
@@ -112,7 +115,7 @@ export async function uploadPhoto(
         'AI photo check: Heavy structural mud erosion, collapsed bamboo thatch and standing flood watermark exceeding 3.5 feet visible.',
       gps_valid: true,
       time_valid: true,
-      exif_valid: true,
+      captured_in_app: true,
       duplicate: false,
       comparison: {
         damage_score: 0.88,

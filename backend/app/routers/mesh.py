@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import ai_service, digilocker, doc_fetch, id_gen, image_storage, mesh_crypto, vision_service
+from .. import ai_service, capture_proof, digilocker, doc_fetch, id_gen, image_storage, mesh_crypto, vision_service
 from ..db import db
 from .claims import _recalculate_claim
 
@@ -79,19 +79,24 @@ def _num(v):
         return None
 
 
-async def _store_photos(claim: Dict[str, Any], photos: List[Dict[str, Any]]):
+async def _store_photos(claim: Dict[str, Any], photos: List[Dict[str, Any]], package_device_key: Optional[str] = None):
+    """Stores relayed photos. Like direct uploads, only in-app camera photos are accepted: each must
+    carry the proof signed on the phone at the click (fingerprint + GPS + time). Others are left out
+    and listed in `rejected_photos` so the officer can see that something was refused and why."""
     for item in photos[:MAX_PHOTOS]:
         data = _decode_file(item, PHOTO_TYPES, "photo")
         digest = vision_service.hash_photo(data)
         if any(p.get("sha256") == digest for p in claim["photos"]):
             continue
+        try:
+            capture = capture_proof.check(
+                data, item.get("capture_proof"), item.get("capture_sig"), claim, package_device_key=package_device_key
+            )
+        except capture_proof.ProofError as e:
+            claim.setdefault("rejected_photos", []).append({"sha256": digest, "reason": str(e)})
+            db.log_audit(claim["id"], "photo_rejected", reason=str(e), via="mesh")
+            continue
         dup_claim = db.find_duplicate_photo(digest, current_claim_id=claim["id"])
-        exif_lat, exif_lon, exif_time = vision_service.extract_exif_metadata(data)
-        lat = _num(item.get("lat"))
-        lon = _num(item.get("lon"))
-        lat = lat if lat is not None else exif_lat
-        lon = lon if lon is not None else exif_lon
-        taken_at = item.get("taken_at") or exif_time
         url, path = await image_storage.storage_service.save_image(
             data, item.get("filename") or "photo.jpg", item.get("content_type") or "image/jpeg"
         )
@@ -99,22 +104,16 @@ async def _store_photos(claim: Dict[str, Any], photos: List[Dict[str, Any]]):
             data, item.get("content_type") or "image/jpeg", disaster_type=claim.get("disaster_type") or "disaster"
         )
         verification["duplicate"] = dup_claim is not None
-        verification["gps_ok"] = lat is not None and lon is not None
-        verification["timestamp_ok"] = taken_at is not None
-        verification["captured_in_app"] = bool(item.get("captured_in_app"))
-        verification["sealed_on_device"] = True  # GPS/time/fingerprint signed by the phone at sealing
+        verification["sealed_on_device"] = True  # the whole package was also signed by the phone
         record = {
             "id": len(claim["photos"]) + 1,
             "sha256": digest,
-            "lat": lat,
-            "lon": lon,
-            "accuracy_m": _num(item.get("accuracy_m")),
-            "taken_at": taken_at,
             "url": url,
             "path": path,
             "duplicate_of_claim_id": dup_claim,
             "verification": verification,
         }
+        capture_proof.apply(record, capture)
         claim["photos"].append(record)
         db.index_photo(digest, claim["id"])
 
@@ -219,7 +218,7 @@ async def _ingest_v2(envelope: Dict[str, Any], base: str) -> Dict[str, Any]:
             claim["fields"] = {**(result.get("fields") or {}), **{k: v for k, v in fields.items() if v not in (None, "", [])}}
         if claim["fields"].get("disaster_type"):
             claim["disaster_type"] = claim["fields"]["disaster_type"]
-        await _store_photos(claim, payload.get("photos") or [])
+        await _store_photos(claim, payload.get("photos") or [], package_device_key=envelope["device_key"])
         await _store_documents(claim, payload.get("documents") or [])
     except mesh_crypto.PackageError as e:
         raise HTTPException(422, f"Package rejected: {e}")

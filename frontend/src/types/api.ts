@@ -88,6 +88,38 @@ export interface PhotoOut {
   verification: PhotoVerification;
   url?: string;
   duplicate_of_claim_id?: string | null; // officials only
+  accuracy_m?: number | null;
+  capture?: PhotoCapture | null;
+}
+
+/** Where and when the photo was taken, as proven by the in-app camera's signed proof. */
+export interface PhotoCapture {
+  in_app: boolean;
+  captured_at: string;
+  /** "server" = proven by the server's one-time code; "satellite" = GPS satellite time (Android app,
+   *  works offline, not affected by changing the phone's date); "phone" = phone clock only */
+  time_source: 'server' | 'satellite' | 'phone';
+  phone_time?: string;
+  satellite_time?: string | null;
+  mock_location?: boolean;
+  server_window?: { from: string; to: string } | null;
+  lat: number | null;
+  lon: number | null;
+  accuracy_m: number | null;
+  location_at?: string | null;
+  device: string;
+  flags: string[];
+  flag_text: string[];
+}
+
+/** What the app camera hands over with each photo (signed on this phone). */
+export interface CaptureMeta {
+  proof: string;
+  sig: string;
+  lat: number | null;
+  lon: number | null;
+  accuracy_m: number | null;
+  captured_at: string;
 }
 
 export interface StaffPhotoOut extends PhotoOut {
