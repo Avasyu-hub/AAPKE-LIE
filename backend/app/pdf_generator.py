@@ -150,8 +150,8 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
             Paragraph("Category", cell_bold),
             Paragraph("Damage Particulars", cell_bold),
             Paragraph("Qty / Extent", cell_bold),
-            Paragraph("Norm Rate (₹)", cell_bold),
-            Paragraph("Total Amount (₹)", cell_bold),
+            Paragraph("Norm Rate (Rs.)", cell_bold),
+            Paragraph("Total Amount (Rs.)", cell_bold),
         ]
     ]
 
@@ -160,8 +160,8 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
             Paragraph(item.get("category", "").title(), cell_style),
             Paragraph(item.get("item", "").replace("_", " ").title(), cell_style),
             Paragraph(str(item.get("quantity", 1)), cell_style),
-            Paragraph(f"₹ {float(item.get('rate', 0)):,.2f}", cell_style),
-            Paragraph(f"₹ {float(item.get('amount', 0)):,.2f}", cell_bold),
+            Paragraph(f"Rs. {float(item.get('rate', 0)):,.2f}", cell_style),
+            Paragraph(f"Rs. {float(item.get('amount', 0)):,.2f}", cell_bold),
         ])
 
     if not lines:
@@ -172,7 +172,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
     damage_rows.append([
         Paragraph("<b>TOTAL ESTIMATED RELIEF</b>", cell_bold),
         "", "", "",
-        Paragraph(f"<b>₹ {total_val:,.2f}</b>", cell_bold),
+        Paragraph(f"<b>Rs. {total_val:,.2f}</b>", cell_bold),
     ])
 
     dmg_table = Table(damage_rows, colWidths=[90, 180, 80, 90, 100])

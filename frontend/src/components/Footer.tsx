@@ -39,7 +39,7 @@ export const Footer: React.FC = () => {
           }}
         >
           <HeartHandshake size={22} style={{ color: '#F2F6F7' }} />
-          <span>{t('footer.team', 'Team OPUS · IEM Kolkata')}</span>
+          <span>{t('footer.team', 'Team Avyaan · IEM Kolkata')}</span>
         </div>
 
         <div

@@ -44,7 +44,7 @@ export default defineConfig({
         globIgnores: ['**/test_*.jpg'],
         navigateFallback: '/index.html',
         // Backend pages (DigiLocker consent, /api/docs, files) must reach the server, not the SPA shell.
-        navigateFallbackDenylist: [/^\/api\//, /^\/storage\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/storage\//, /^\/digilocker/, /^\/docs/, /^\/openapi\.json/],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => /^(\/api)?\/health/.test(url.pathname),

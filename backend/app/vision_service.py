@@ -118,6 +118,7 @@ Return a valid JSON object:
                 "damage_score": float(res.get("damage_score", 0.6)),
                 "confidence": float(res.get("confidence", 0.9)),
                 "notes": res.get("notes", ["Visual damage observed"]),
+                "status": "complete",  # the app shows the AI result only when this is set
             }
         except Exception as e:
             log.error("Failed to parse Gemini Vision reply: %s", e)
@@ -129,6 +130,7 @@ Return a valid JSON object:
         "damage_score": 0.5,
         "confidence": 0.8,
         "notes": ["Damage photo recorded; pending on-site verification"],
+        "status": "pending",
     }
 
 
