@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Aapke Liye</string>
+    <string name="title_activity_main">Aapke Liye</string>
+    <string name="package_name">in.aapkeliye.app</string>
+    <string name="custom_url_scheme">in.aapkeliye.app</string>
+</resources>

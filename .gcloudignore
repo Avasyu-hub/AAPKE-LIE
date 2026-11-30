@@ -1,0 +1,15 @@
+# Files NOT uploaded by `gcloud run deploy --source .` (keeps secrets out of the build)
+.git
+.gitignore
+.claude
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+frontend/dist
+backend/storage
+**/__pycache__
+**/*.pyc
+.venv
+
+cloudrun.env.yaml

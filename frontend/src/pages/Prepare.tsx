@@ -1,5 +1,6 @@
 // src/pages/Prepare.tsx
 // Pre-Disaster Document Vault & Household Registration (Member 2's Contract)
+import DigiLockerConnect from '../components/DigiLockerConnect';
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -11,7 +12,6 @@ import {
   Trash2,
   CheckCircle2,
   AlertTriangle,
-  ExternalLink,
   ArrowRight,
   Info,
   Home as HomeIcon,
@@ -26,8 +26,7 @@ import {
   uploadVaultDocument,
   deleteVaultDocument,
   fetchVaultFileBlobUrl,
-  startDigiLockerMock,
-  startDigiLockerFlow,
+  DEMO_MODE,
   getSavedHouseholdId,
 } from '../api/client';
 import { Household, VaultDocument } from '../types/api';
@@ -48,8 +47,6 @@ export const Prepare: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [showDigiLockerModal, setShowDigiLockerModal] = useState<boolean>(false);
-  const [digiLockerLoading, setDigiLockerLoading] = useState<boolean>(false);
 
   // Registration Form State
   const [headName, setHeadName] = useState<string>('Sunita Mondal');
@@ -75,8 +72,12 @@ export const Prepare: React.FC = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const digiStatus = params.get('digilocker');
-    if (digiStatus === 'added') {
-      showSuccess(t('prepare.digiLockerImported', 'Sample DigiLocker documents synced into your vault.'));
+    if (digiStatus === 'linked' || digiStatus === 'added') {
+      showSuccess(t('digilocker.connectedMsg', 'DigiLocker connected. The relief office can now fetch your chosen documents when you file a claim.'));
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (digiStatus === 'error') {
+      setMsgIsError(true);
+      setMsg(t('digilocker.errorMsg', 'Could not connect DigiLocker. Please try again.'));
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (digiStatus === 'denied') {
       showSuccess(t('prepare.digiLockerDenied', 'DigiLocker consent was cancelled.'));
@@ -218,27 +219,6 @@ export const Prepare: React.FC = () => {
       if (updated) setHousehold(updated);
     } catch (err: any) {
       showError(err, 'errors.deleteFailed', 'Could not delete this document. Please try again.');
-    }
-  };
-
-  const handleDigiLockerClick = () => {
-    if (!household) return;
-    // Open in-app DigiLocker Consent Modal directly for smooth demo experience
-    setShowDigiLockerModal(true);
-  };
-
-  const handleDigiLockerCallback = async () => {
-    if (!household) return;
-    setDigiLockerLoading(true);
-    try {
-      await startDigiLockerMock(household.id);
-      const updated = await getHousehold(household.id);
-      if (updated) setHousehold(updated);
-      setShowDigiLockerModal(false);
-      showSuccess(t('prepare.digiLockerImported', 'Sample DigiLocker documents synced into your vault.'));
-      setTimeout(() => setMsg(null), 4000);
-    } finally {
-      setDigiLockerLoading(false);
     }
   };
 
@@ -491,30 +471,10 @@ export const Prepare: React.FC = () => {
               </p>
             </div>
 
-            {/* DigiLocker Trigger Button */}
-            <button
-              type="button"
-              onClick={handleDigiLockerClick}
-              disabled={digiLockerLoading}
-              style={{
-                minHeight: '48px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                backgroundColor: '#0B4EA2',
-                color: '#FFFFFF',
-                padding: '10px 18px',
-                borderRadius: '8px',
-                fontWeight: 700,
-                border: 'none',
-                cursor: 'pointer',
-                boxShadow: '0 2px 4px rgba(11,78,162,0.2)',
-              }}
-            >
-              <ExternalLink size={18} />
-              <span>{digiLockerLoading ? 'Connecting…' : t('prepare.digiLockerBtn', 'Import from DigiLocker (Demo)')}</span>
-            </button>
+
           </div>
+
+          {!DEMO_MODE && <DigiLockerConnect householdId={household.id} />}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
             {DOC_TYPES.map((dt) => {
@@ -711,125 +671,6 @@ export const Prepare: React.FC = () => {
         </div>
       ) : null}
 
-      {/* DIGILOCKER MOCK MODAL (CLEARLY LABELLED DEMO) */}
-      {showDigiLockerModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '16px',
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '12px',
-              maxWidth: '480px',
-              width: '100%',
-              padding: '24px',
-              boxShadow: '0 12px 32px rgba(0,0,0,0.2)',
-            }}
-          >
-            {/* Demo Banner */}
-            <div
-              style={{
-                backgroundColor: '#FFF3E0',
-                border: '1.5px solid #FF9800',
-                borderRadius: '8px',
-                padding: '10px 14px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                color: '#B26A00',
-                fontWeight: 700,
-                fontSize: '0.9rem',
-                marginBottom: '16px',
-              }}
-            >
-              <Info size={18} />
-              <span>{t('prepare.digiLockerMockBanner', 'Demo: DigiLocker Mock Consent Screen')}</span>
-            </div>
-
-            <div style={{ textAlign: 'center', marginBottom: '18px' }}>
-              <div
-                style={{
-                  width: '56px',
-                  height: '56px',
-                  backgroundColor: '#0B4EA2',
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#FFFFFF',
-                  margin: '0 auto 12px auto',
-                }}
-              >
-                <Lock size={28} />
-              </div>
-              <h3 style={{ margin: '0 0 6px 0', fontSize: '1.25rem', color: '#0B4EA2' }}>
-                DigiLocker Consent (Government of India)
-              </h3>
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)' }}>
-                Aapke Liye requests consent to import your verified Aadhaar and Ration Card for disaster relief claim registration.
-              </p>
-            </div>
-
-            <div
-              style={{
-                backgroundColor: 'var(--cream)',
-                borderRadius: '8px',
-                padding: '14px',
-                marginBottom: '20px',
-                fontSize: '0.85rem',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                <CheckCircle2 size={16} style={{ color: 'var(--primary)' }} />
-                <span>UIDAI Issued Aadhaar Card (Signed XML)</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <CheckCircle2 size={16} style={{ color: 'var(--primary)' }} />
-                <span>{t('prepare.nfsaCardLabel', 'NFSA State Department of Food & Supplies Card')}</span>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={() => setShowDigiLockerModal(false)}
-                className="btn-outline-pill"
-                style={{ minHeight: '44px', padding: '10px 18px', fontWeight: 600, cursor: 'pointer' }}
-              >
-                {t('common.cancel', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleDigiLockerCallback}
-                disabled={digiLockerLoading}
-                style={{
-                  minHeight: '44px',
-                  backgroundColor: '#0B4EA2',
-                  color: '#FFFFFF',
-                  padding: '10px 22px',
-                  borderRadius: '999px',
-                  fontWeight: 700,
-                  border: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                {digiLockerLoading ? 'Importing…' : t('prepare.giveConsent', 'I Consent (Demo Import)')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

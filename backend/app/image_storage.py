@@ -80,6 +80,20 @@ class ImageStorage:
         url = f"/storage/{unique_name}"
         return url, str(local_path)
 
+    async def delete_file(self, path_or_name: Optional[str], url: Optional[str] = None) -> None:
+        """Best-effort delete of a saved file: the local copy and, if it is on Cloudinary, the upload."""
+        if path_or_name and not str(path_or_name).startswith(("http://", "https://")):
+            p = Path(path_or_name)
+            if not p.is_absolute():
+                p = self.storage_dir / p.name
+            if p.exists() and self.storage_dir.resolve() in p.resolve().parents:
+                p.unlink()
+        if url and CLOUDINARY_AVAILABLE and "res.cloudinary.com" in url:
+            import re
+            m = re.search(r"/(image|video|raw)/upload/(?:v\d+/)?(.+?)(?:\.[a-zA-Z0-9]+)?$", url)
+            if m:
+                await asyncio.to_thread(cloudinary.uploader.destroy, m.group(2), resource_type=m.group(1), invalidate=True)
+
     async def read_file(self, path_or_name: Optional[str], url: Optional[str] = None) -> bytes:
         """Reads a saved file from local disk; if it is gone (free hosts wipe the disk on
         restart) and a Cloudinary/remote URL is known, downloads it from there instead."""

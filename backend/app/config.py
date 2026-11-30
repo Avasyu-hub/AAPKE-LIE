@@ -7,12 +7,15 @@ from pathlib import Path
 from typing import List, Dict
 
 try:  # load settings files (optional dependency)
-    from dotenv import load_dotenv
+    from dotenv import dotenv_values
     _backend = Path(__file__).resolve().parent.parent
     # backend/.env = local runs; backend/deploy.env = settings shipped with the repo for hosting.
-    # Neither overrides values already set by the hosting platform's environment settings.
-    load_dotenv(_backend / ".env")
-    load_dotenv(_backend / "deploy.env")
+    # A value set by the hosting platform wins, unless the platform left it empty.
+    for _f in (_backend / ".env", _backend / "deploy.env"):
+        if _f.exists():
+            for _k, _v in dotenv_values(_f).items():
+                if _v and not os.environ.get(_k):
+                    os.environ[_k] = _v
 except ImportError:
     pass
 
@@ -62,3 +65,20 @@ MESH_RECEIPT_KEY = os.getenv("MESH_RECEIPT_KEY", "")
 PORT = int(os.getenv("PORT", 8080))
 FRONTEND_ORIGINS = os.getenv("FRONTEND_ORIGINS", "*")
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+# ---------------- DigiLocker (consent-based document fetch) ----------------
+# simulator: built-in sandbox that behaves like DigiLocker's official API (default, no keys needed)
+# live:      DigiLocker / MeriPehchaan (set the client ID + secret from API Setu)
+DIGILOCKER_CLIENT_ID = os.getenv("DIGILOCKER_CLIENT_ID", "").strip()
+DIGILOCKER_CLIENT_SECRET = os.getenv("DIGILOCKER_CLIENT_SECRET", "").strip()
+DIGILOCKER_MODE = os.getenv("DIGILOCKER_MODE", "live" if DIGILOCKER_CLIENT_ID else "simulator").strip().lower()
+DIGILOCKER_BASE_URL = os.getenv("DIGILOCKER_BASE_URL", "https://digilocker.meripehchaan.gov.in").rstrip("/")
+DIGILOCKER_AUTHORIZE_PATH = os.getenv("DIGILOCKER_AUTHORIZE_PATH", "/public/oauth2/1/authorize")
+DIGILOCKER_TOKEN_PATH = os.getenv("DIGILOCKER_TOKEN_PATH", "/public/oauth2/1/token")
+DIGILOCKER_ISSUED_PATH = os.getenv("DIGILOCKER_ISSUED_PATH", "/public/oauth2/2/files/issued")
+DIGILOCKER_FILE_PATH = os.getenv("DIGILOCKER_FILE_PATH", "/public/oauth2/1/file/{uri}")
+DIGILOCKER_SCOPE = os.getenv("DIGILOCKER_SCOPE", "")  # e.g. "files.issueddocs" if your app needs it
+DIGILOCKER_REDIRECT_URI = os.getenv("DIGILOCKER_REDIRECT_URI", "")  # default: <server>/digilocker/callback
+DIGILOCKER_CONSENT_DAYS = int(os.getenv("DIGILOCKER_CONSENT_DAYS", "365"))
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")  # e.g. https://aapke-liye.onrender.com

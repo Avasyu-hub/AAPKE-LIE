@@ -30,6 +30,7 @@ import {
 } from '../api/client';
 import { ClaimOut, SealedClaimEnvelope } from '../types/api';
 import { queueOfflineItem } from '../utils/indexedDB';
+import AutoRelayPanel from '../components/AutoRelayPanel';
 
 export const Mesh: React.FC = () => {
   const { t } = useTranslation();
@@ -217,6 +218,8 @@ export const Mesh: React.FC = () => {
           )}
         </p>
       </div>
+
+      <AutoRelayPanel selectedClaimId={selectedClaimId} onDelivered={setReceiptMsg} />
 
       {receiptMsg && (
         <div

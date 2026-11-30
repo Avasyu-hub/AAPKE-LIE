@@ -1,0 +1,11 @@
+{
+  "appId": "in.aapkeliye.app",
+  "appName": "Aapke Liye",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

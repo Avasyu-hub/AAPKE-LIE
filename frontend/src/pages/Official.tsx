@@ -1,3 +1,4 @@
+import OfficerDocuments from '../components/OfficerDocuments';
 // src/pages/Official.tsx
 import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
@@ -616,6 +617,9 @@ export const Official: React.FC = () => {
                 ))}
               </div>
             </div>
+
+            {/* Official documents from DigiLocker + ask for more */}
+            <OfficerDocuments claim={selectedClaim} />
 
             {/* SDRF Relief Entitlement Breakdown */}
             <div style={{ marginBottom: '28px' }}>

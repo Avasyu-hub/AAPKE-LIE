@@ -17,11 +17,13 @@ export interface QueueItem {
 }
 
 const DB_NAME = 'AapkeLiyeOfflineDB';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const QUEUE_STORE = 'offline_queue';
 const CLAIMS_STORE = 'offline_claims';
 const MESH_STORE = 'mesh_envelopes';
 const VAULT_STORE = 'household_vault';
+const VAULT_FILES_STORE = 'vault_files';   // document files kept on the phone for offline claims
+const KEYVAL_STORE = 'keyval';             // small values such as this phone's signing key
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -43,6 +45,12 @@ function openDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(VAULT_STORE)) {
         db.createObjectStore(VAULT_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(VAULT_FILES_STORE)) {
+        db.createObjectStore(VAULT_FILES_STORE);
+      }
+      if (!db.objectStoreNames.contains(KEYVAL_STORE)) {
+        db.createObjectStore(KEYVAL_STORE);
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -262,4 +270,55 @@ export async function getAllLocalHouseholds(): Promise<Household[]> {
   } catch {
     return [];
   }
+}
+
+// ---------- Vault document files (so documents can travel with an offline claim) ----------
+
+export interface CachedVaultFile {
+  blob: Blob;
+  filename: string;
+  doc_type: string;
+  source: string;
+  content_type: string;
+  saved_at: string;
+}
+
+function keyedPut(storeName: string, key: string, value: any): Promise<void> {
+  return openDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).put(value, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      })
+  );
+}
+
+function keyedGet<T>(storeName: string, key: string): Promise<T | undefined> {
+  return openDB().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result as T | undefined);
+        req.onerror = () => reject(req.error);
+      })
+  );
+}
+
+export async function saveVaultFile(householdId: string, docId: string, file: CachedVaultFile): Promise<void> {
+  await keyedPut(VAULT_FILES_STORE, `${householdId}/${docId}`, file);
+}
+
+export async function getVaultFile(householdId: string, docId: string): Promise<CachedVaultFile | undefined> {
+  return keyedGet<CachedVaultFile>(VAULT_FILES_STORE, `${householdId}/${docId}`);
+}
+
+export async function setKeyVal(key: string, value: any): Promise<void> {
+  await keyedPut(KEYVAL_STORE, key, value);
+}
+
+export async function getKeyVal<T = any>(key: string): Promise<T | undefined> {
+  return keyedGet<T>(KEYVAL_STORE, key);
 }

@@ -12,7 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config
+from . import config, digilocker
 from .routers import claims, mesh, meta, speech, staff, status, vault
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -45,6 +45,7 @@ app.include_router(staff.router)
 app.include_router(mesh.router)
 app.include_router(speech.router)
 app.include_router(meta.router)
+app.include_router(digilocker.sim)  # DigiLocker sandbox simulator (same API as DigiLocker)
 
 # Mount local storage directory
 config.STORAGE_DIR.mkdir(parents=True, exist_ok=True)

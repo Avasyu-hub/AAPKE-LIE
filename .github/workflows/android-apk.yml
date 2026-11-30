@@ -1,0 +1,54 @@
+# Builds the Aapke Liye Android app (with the automatic phone-to-phone relay) on every push.
+# Download it from the run page: Actions -> "Android app" -> latest run -> Artifacts -> aapke-liye-apk.
+name: Android app
+
+on:
+  push:
+    branches: [main, mesh-v2]
+    paths: ["frontend/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # The installed app talks to this server. Change it under Settings -> Secrets and variables
+      # -> Actions -> Variables (APP_SERVER_URL) if you deploy somewhere else.
+      VITE_API_URL: ${{ vars.APP_SERVER_URL || 'https://aapke-liye.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the website for the app
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx cap sync android
+
+      - name: Relay tests (simulated phones)
+        working-directory: frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :meshcore:meshSimulation
+
+      - name: Build the APK
+        working-directory: frontend/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aapke-liye-apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

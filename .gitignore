@@ -6,3 +6,5 @@ __pycache__/
 .venv/
 backend/storage/
 .claude/settings.local.json
+
+cloudrun.env.yaml

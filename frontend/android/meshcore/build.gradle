@@ -1,0 +1,16 @@
+// Relay logic in plain Java (no Android classes), so it is tested on any computer.
+apply plugin: 'java-library'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+// Simulated multi-phone tests: ./gradlew :meshcore:meshSimulation
+tasks.register('meshSimulation', JavaExec) {
+    group = 'verification'
+    description = 'Runs the store-and-forward relay simulation tests'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'in.aapkeliye.mesh.core.MeshSimulation'
+}
+tasks.named('check') { dependsOn 'meshSimulation' }

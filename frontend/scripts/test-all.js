@@ -68,7 +68,9 @@ assert(claimCode.includes('/mesh'), 'Claim.tsx Step 6 links to /mesh for zero-si
 
 const prepareCode = fs.readFileSync(path.join(srcPages, 'Prepare.tsx'), 'utf8');
 assert(prepareCode.includes('DigiLocker (demo)'), 'Prepare.tsx labels digilocker_mock as "DigiLocker (demo)"');
-assert(prepareCode.includes('startDigiLockerFlow'), 'Prepare.tsx connects to backend DigiLocker consent flow');
+assert(prepareCode.includes('DigiLockerConnect'), 'Prepare.tsx connects to the DigiLocker consent flow (DigiLockerConnect)');
+const dlCode = fs.readFileSync(path.resolve(__dirname, '../src/components/DigiLockerConnect.tsx'), 'utf8');
+assert(dlCode.includes('connectDigiLocker') && dlCode.includes('disconnectDigiLocker'), 'DigiLockerConnect can connect and disconnect');
 
 const apiTypes = fs.readFileSync(path.resolve(__dirname, '../src/types/api.ts'), 'utf8');
 assert(apiTypes.includes('is_hilly?: boolean | null;'), 'api.ts includes is_hilly field');

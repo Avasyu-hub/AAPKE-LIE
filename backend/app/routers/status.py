@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Header, HTTPException
 
-from .. import config
+from .. import config, doc_fetch
 from ..db import db
 from ..schemas import StatusUpdate
 
@@ -73,6 +73,10 @@ async def update_status(
         "note": body.note or f"Status changed to {body.status} by {staff_name}",
         "at": now_iso,
     })
+
+    if body.status in doc_fetch.FINAL_STATUSES:
+        # Claim closed: delete our copies of DigiLocker documents (the originals stay in DigiLocker).
+        await doc_fetch.purge_digilocker_copies(claim)
 
     db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "status_changed", actor=f"staff:{staff_name}", old=old_status, new=body.status)

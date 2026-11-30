@@ -10,6 +10,9 @@
     "test": "node scripts/test-all.js"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/network": "^8.0.1",
     "@types/leaflet": "^1.9.12",
     "@types/qrcode": "^1.5.6",
     "axios": "^1.6.7",
@@ -23,6 +26,7 @@
     "react-router-dom": "^6.14.2"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@types/react": "^18.2.45",
     "@types/react-dom": "^18.2.17",
     "@types/react-router-dom": "^5.3.3",

@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
-from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes
+from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch
 from ..db import db
 from ..schemas import ClaimCreate, ClaimFieldsUpdate, ClaimText, HouseholdLink
 
@@ -316,11 +316,16 @@ async def update_fields(
 @router.post("/{claim_id}/submit")
 async def submit_claim(
     claim_id: str,
+    request: Request,
     x_claim_token: Optional[str] = Header(None),
 ):
     claim = _get_claim_with_auth(claim_id, x_claim_token)
     if claim.get("status") != "Draft":
         return claim
+
+    # Official documents straight from the family's DigiLocker (if they connected it once).
+    household = db.get_household(claim["household_id"]) if claim.get("household_id") else None
+    await doc_fetch.attach_from_digilocker(claim, household, doc_fetch.server_base(request), reason="claim submitted")
 
     now_iso = datetime.now(timezone.utc).isoformat()
     claim["status"] = "Submitted"
@@ -342,6 +347,50 @@ async def submit_claim(
     db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "claim_submitted", relief_total=claim.get("relief", {}).get("total", 0))
     return claim
+
+
+@router.post("/{claim_id}/document-requests/{request_id}/approve")
+async def approve_document_request(
+    claim_id: str,
+    request_id: str,
+    request: Request,
+    x_claim_token: Optional[str] = Header(None),
+    x_household_token: Optional[str] = Header(None),
+):
+    """The family agrees to share a document the officer asked for: opens DigiLocker for just that one."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    req = next((r for r in claim.get("document_requests", []) if r.get("id") == request_id), None)
+    if not req:
+        raise HTTPException(404, "Request not found")
+    if not claim.get("household_id"):
+        raise HTTPException(409, "Link your family vault to this claim first (Prepare page)")
+    from .vault import _get_household_with_auth
+    household = _get_household_with_auth(claim["household_id"], x_household_token)
+    base = doc_fetch.server_base(request)
+    st = digilocker.status(household)
+    if st["linked"] and req["doc_type"] in st["consented_docs"]:
+        # Already allowed: just fetch it.
+        await doc_fetch.attach_from_digilocker(claim, household, base, [req["doc_type"]], reason="officer request")
+        doc_fetch.fulfil_requests(claim)
+        db.save_claim(claim_id, claim)
+        return {"status": "received", "claim": claim}
+    url = digilocker.start_link(household, [req["doc_type"]], base,
+                                return_to=f"/track?claim={claim_id}", claim_id=claim_id)
+    db.save_household(claim["household_id"], household)
+    return {"status": "consent_needed", "authorize_url": url}
+
+
+@router.get("/{claim_id}/documents/{doc_id}/file")
+async def get_claim_document(claim_id: str, doc_id: str, x_claim_token: Optional[str] = Header(None)):
+    """The claimant opens a document attached to their claim (e.g. fetched from DigiLocker)."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    try:
+        data, ctype, name = await doc_fetch.read_document(claim, doc_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    db.log_audit(claim_id, "document_opened", actor="claimant", doc_id=doc_id)
+    return Response(data, media_type=ctype, headers={"Content-Disposition": f'inline; filename="{name}"',
+                                                     "Cache-Control": "private, no-store"})
 
 
 @router.get("/{claim_id}/pdf")

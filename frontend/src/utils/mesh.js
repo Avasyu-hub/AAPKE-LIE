@@ -84,7 +84,7 @@ export function envelopeText(envelope) {
 /** Phone B: read an envelope from a scanned QR code or an opened file. */
 export function parseEnvelope(text) {
   const env = JSON.parse(text);
-  if (env?.v !== 1 || env?.alg !== ALG || !env.claim_id || !env.ct) throw new Error("not an Aapke Liye claim envelope");
+  if (![1, 2].includes(env?.v) || env?.alg !== ALG || !env.claim_id || !env.ct) throw new Error("not an Aapke Liye claim envelope");
   return env;
 }
 
@@ -111,13 +111,145 @@ export async function fetchReceipt(base, claimId, fetchImpl = fetch) {
   return r.json();
 }
 
-/** Check the receipt really came from the server. Needs Ed25519 in WebCrypto (current browsers). */
+/** The exact text the server signs in a receipt. */
+export function receiptCanonical(receipt) {
+  return enc.encode(`${receipt.claim_id}|${receipt.created_at}|${receipt.message}`);
+}
+
+/** Check the receipt really came from the server. Prefers the P-256 signature (works in every
+ *  browser and Android WebView); falls back to Ed25519 where the browser supports it. */
 export async function verifyReceipt(receipt, key) {
+  if (!receipt || !key) return false;
   try {
+    if (receipt.signature_p256 && key.receipt_public_key_p256) {
+      const pub = await subtle.importKey("spki", fromB64(key.receipt_public_key_p256),
+                                         { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      return await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, fromB64(receipt.signature_p256),
+                                 receiptCanonical(receipt));
+    }
     const pub = await subtle.importKey("raw", fromB64(key.receipt_public_key), { name: "Ed25519" }, false, ["verify"]);
-    return await subtle.verify({ name: "Ed25519" }, pub, fromB64(receipt.signature),
-                               enc.encode(`${receipt.claim_id}|${receipt.received_at}`));
+    return await subtle.verify({ name: "Ed25519" }, pub, fromB64(receipt.signature), receiptCanonical(receipt));
   } catch {
-    return false;          // browser without Ed25519: treat as not verified
+    return false;          // unsupported algorithm or bad data: treat as not verified
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Version 2: one sealed package with EVERYTHING the claim needs, for automatic phone-to-phone
+ * relay (Android app) or any other route (file, upload, QR for small claims).
+ *
+ *   payload = { consent: true, consent_text_version, language, disaster_type, fields,
+ *               photos:    [{ data|bytes, content_type, lat, lon, accuracy_m, taken_at, captured_in_app }],
+ *               documents: [{ data|bytes, content_type, filename, doc_type, source }],
+ *               audio: { data|bytes, content_type } (optional), submit: true }
+ *
+ * The phone's own key (ECDSA P-256) signs the header + a fingerprint of the sealed bytes, so:
+ *   - relay phones can reject a corrupted or altered copy without being able to read it,
+ *   - the server can prove the GPS/time/photo fingerprints were not changed after sealing,
+ *   - nobody can replace someone else's claim (the server ties a claim ID to the first key).
+ * The claimant keeps `claim_token` (returned by sealClaimPackage) to track the claim later.
+ * ------------------------------------------------------------------------------------------ */
+
+export const PACKAGE_VERSION = 2;
+export const DEFAULT_TTL_SECONDS = 7 * 24 * 3600;
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+export async function sha256Hex(bytes) { return hex(await subtle.digest("SHA-256", bytes)); }
+
+function randomToken(n = 24) {
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(n));
+  return toB64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** A new signing key for this phone. Keep the returned CryptoKeyPair (IndexedDB can store it). */
+export async function createDeviceKey() {
+  const pair = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  const spki = toB64(await subtle.exportKey("spki", pair.publicKey));
+  return { privateKey: pair.privateKey, publicKey: pair.publicKey, spki };
+}
+
+/** Header v2 = additional data of the AES-GCM seal, and part of the signed text. */
+export function headerBytesV2(env) {
+  return enc.encode(`${env.v}|${env.claim_id}|${env.created_at}|${env.priority}|${env.expires_at}|${env.device_key}`);
+}
+
+/** The text the phone signs: header + "|" + SHA-256 (hex) of the ciphertext bytes. */
+export async function signedTextV2(env) {
+  const head = `${env.v}|${env.claim_id}|${env.created_at}|${env.priority}|${env.expires_at}|${env.device_key}`;
+  return enc.encode(`${head}|${await sha256Hex(fromB64(env.ct))}`);
+}
+
+async function fileEntry(item, extra) {
+  const bytes = item.bytes ? new Uint8Array(item.bytes) : fromB64(item.data);
+  const { bytes: _b, data: _d, ...meta } = item;
+  return { ...meta, ...extra, size: bytes.length, sha256: await sha256Hex(bytes), data: toB64(bytes) };
+}
+
+/** Seal a full claim (fields + photos + documents) into one package. Returns
+ *  { envelope, claim_token }. envelope is plain JSON, safe to hand to any relay.
+ * @param {any} payload
+ * @param {any} key  server key info from fetchMeshKey()
+ * @param {{privateKey: CryptoKey, spki: string}} deviceKey  from createDeviceKey()
+ * @param {{priority?: string, claimId?: string, createdAt?: string, ttlSeconds?: number, claimToken?: string}} [options]
+ * @returns {Promise<{envelope: any, claim_token: string}>}
+ */
+export async function sealClaimPackage(payload, key, deviceKey, {
+  priority = "normal", claimId, createdAt, ttlSeconds = DEFAULT_TTL_SECONDS, claimToken,
+} = {}) {
+  if (payload?.consent !== true) throw new Error("payload.consent must be true (the claimant agreed)");
+  if (!deviceKey?.privateKey || !deviceKey?.spki) throw new Error("deviceKey from createDeviceKey() is required");
+  if (!(key.priorities || ["urgent", "normal"]).includes(priority)) throw new Error(`bad priority ${priority}`);
+
+  const created = createdAt || new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const expires = new Date(Date.parse(created) + ttlSeconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const claim_token = claimToken || randomToken();
+  const photos = await Promise.all((payload.photos || []).map((p) => fileEntry(p, {})));
+  const documents = await Promise.all((payload.documents || []).map((d) => fileEntry(d, {})));
+  const audio = payload.audio ? await fileEntry(payload.audio, {}) : undefined;
+
+  const inner = {
+    ...payload, photos, documents, ...(audio ? { audio } : {}),
+    claim_token,
+    device_key_sha256: await sha256Hex(fromB64(deviceKey.spki)),
+    sealed_at: created,
+  };
+  const plain = enc.encode(JSON.stringify(inner));
+  const limit = key.max_package_bytes || key.max_payload_bytes;
+  if (limit && plain.length > limit) {
+    throw new Error(`claim package is ${Math.round(plain.length / 1024)} KB; the limit is ${Math.round(limit / 1024)} KB. Use fewer or smaller files.`);
+  }
+
+  const env = {
+    v: PACKAGE_VERSION,
+    claim_id: claimId || globalThis.crypto.randomUUID(),
+    created_at: created,
+    priority,
+    expires_at: expires,
+    device_key: deviceKey.spki,
+    alg: ALG,
+  };
+  const rsa = await subtle.importKey("spki", fromB64(key.public_key_spki), { name: "RSA-OAEP", hash: "SHA-256" },
+                                     false, ["encrypt"]);
+  const aes = await subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = await subtle.encrypt({ name: "AES-GCM", iv, additionalData: headerBytesV2(env) }, aes, plain);
+  const wrapped = await subtle.encrypt({ name: "RSA-OAEP" }, rsa, await subtle.exportKey("raw", aes));
+  const sealed = { ...env, key: toB64(wrapped), iv: toB64(iv), ct: toB64(ct) };
+  const sig = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, deviceKey.privateKey, await signedTextV2(sealed));
+  sealed.sig = toB64(sig);                       // raw r||s (64 bytes)
+  return { envelope: sealed, claim_token };
+}
+
+/** Any phone: is this package intact and signed by the phone that made it? (Cannot read it.) */
+export async function verifyPackage(envelope) {
+  try {
+    if (envelope?.v !== 2) return false;
+    if (Date.parse(envelope.expires_at) < Date.now()) return false;
+    const pub = await subtle.importKey("spki", fromB64(envelope.device_key),
+                                       { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    return await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, fromB64(envelope.sig),
+                               await signedTextV2(envelope));
+  } catch {
+    return false;
   }
 }

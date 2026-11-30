@@ -1,5 +1,5 @@
 // src/App.tsx
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import TopNav from './components/TopNav';
 import Footer from './components/Footer';
@@ -11,8 +11,17 @@ import Prepare from './pages/Prepare';
 import Mesh from './pages/Mesh';
 import { OfflineBanner } from './components/OfflineBanner';
 import { A11yProvider } from './utils/accessibility';
+import { prepareRelay } from './api/client';
 
 const App: React.FC = () => {
+  useEffect(() => {
+    // Installed app: keep the relief office key fresh so the phone-to-phone relay works offline.
+    void prepareRelay();
+    const again = () => void prepareRelay();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, []);
+
   return (
     <A11yProvider>
       <div className="app-container" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>

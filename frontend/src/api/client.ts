@@ -10,6 +10,7 @@ import * as mock from './mockClient';
 import i18n from '../i18n';
 // In-app sealing helper (WebCrypto)
 import * as mesh from '../utils/mesh.js';
+import * as relay from '../utils/meshNative';
 import {
   ClaimCreate,
   ClaimCreated,
@@ -35,6 +36,8 @@ import {
   saveMeshEnvelope,
   getMeshEnvelopes as getStoredMeshEnvelopes,
   removeMeshEnvelope,
+  saveVaultFile,
+  getVaultFile,
 } from '../utils/indexedDB';
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -561,6 +564,15 @@ export async function submitClaim(claimId: string): Promise<ClaimOut> {
 
   if (claimId.startsWith('offline-') || !navigator.onLine) {
     const local = await getOfflineClaim(claimId);
+    if (local && relay.nativeRelayAvailable()) {
+      // Installed app: seal everything into one package and let nearby phones carry it.
+      try {
+        await relayOfflineClaim(claimId);
+        return (await getOfflineClaim(claimId)) || local;
+      } catch (e) {
+        console.warn('Automatic relay not available, keeping the claim to send when signal returns', e);
+      }
+    }
     if (local) {
       local.history = [
         ...local.history,
@@ -801,6 +813,29 @@ export async function fetchVaultFileBlobUrl(householdId: string, docId: string |
   }
 }
 
+/** Keeps a copy of each vault document on this phone, so a claim made later with no signal
+ *  can carry the documents with it (phone-to-phone relay). Runs quietly in the background. */
+async function cacheVaultFilesForOffline(householdId: string, token: string, docs: any[]) {
+  for (const d of docs) {
+    try {
+      const id = String(d.id);
+      if (await getVaultFile(householdId, id)) continue;
+      const blob = await request<Blob>(`/households/${householdId}/documents/${id}/file`, { householdToken: token });
+      const ctype = blob.type || d.content_type || 'application/octet-stream';
+      await saveVaultFile(householdId, id, {
+        blob,
+        filename: `${d.doc_type}.${ctype.split('/')[1] || 'bin'}`,
+        doc_type: d.doc_type,
+        source: d.source || 'upload',
+        content_type: ctype,
+        saved_at: new Date().toISOString(),
+      });
+    } catch (e) {
+      console.warn('Could not keep an offline copy of a vault document', e);
+    }
+  }
+}
+
 export async function getHousehold(id: string): Promise<Household | null> {
   const local = await getLocalHousehold(id);
   const token = householdTokenFor(id) || local?.token;
@@ -836,6 +871,7 @@ export async function getHousehold(id: string): Promise<Household | null> {
         baseline_photo_url: baseline ? await vaultFileUrl(id, baseline.id) : undefined,
       };
       await saveLocalHousehold(merged);
+      void cacheVaultFilesForOffline(id, token, docs);
       return merged;
     } catch (e) {
       console.warn('Could not load household documents from the server vault:', e);
@@ -876,6 +912,18 @@ export async function uploadVaultDocument(householdId: string, file: File, docTy
     householdToken: token,
   });
   vaultFileCache[`${householdId}/${created.id}`] = URL.createObjectURL(file);
+  try {
+    await saveVaultFile(householdId, String(created.id), {
+      blob: file,
+      filename: file.name,
+      doc_type: docType,
+      source: 'upload',
+      content_type: file.type || 'application/octet-stream',
+      saved_at: new Date().toISOString(),
+    });
+  } catch {
+    // no offline copy: the document can still be attached when online
+  }
   await getHousehold(householdId); // refresh the local copy from the server
   return {
     id: String(created.id),
@@ -907,6 +955,119 @@ export async function deleteVaultDocument(householdId: string, docId: string): P
     await saveLocalHousehold(hh);
   }
 }
+
+// ---------- DigiLocker: consent once, the server fetches documents when a claim arrives ----------
+
+export interface DigiLockerStatus {
+  linked: boolean;
+  expired: boolean;
+  mode: 'simulator' | 'live';
+  consented_docs: string[];
+  consented_at?: string | null;
+  expires_at?: string | null;
+  available: { doc_type: string; name?: string; issuer?: string; date?: string }[];
+}
+export interface DigiLockerInfo {
+  mode: 'simulator' | 'live';
+  consent_days: number;
+  default_docs: string[];
+  documents: { doc_type: string; label: string }[];
+}
+export interface ClaimDocumentsView {
+  digilocker: { status?: string; fetched?: string[]; missing?: string[]; checked_at?: string } | null;
+  documents: { id: string; doc_type: string; filename?: string; source: string; issuer?: string; purged_at?: string | null; received_at?: string }[];
+  document_requests: { id: string; doc_type: string; label: string; note?: string; status: string; requested_at: string }[];
+  household_id?: string | null;
+}
+
+const DL_STATUS_KEY = 'aapke_liye_digilocker_status';
+
+export async function getDigiLockerInfo(): Promise<DigiLockerInfo> {
+  return request<DigiLockerInfo>('/digilocker/info');
+}
+
+export async function getDigiLockerStatus(householdId: string): Promise<DigiLockerStatus> {
+  const st = await request<DigiLockerStatus>(`/households/${householdId}/digilocker`, { householdId });
+  try {
+    localStorage.setItem(`${DL_STATUS_KEY}_${householdId}`, JSON.stringify(st)); // used offline by the relay
+  } catch {
+    // ignore
+  }
+  return st;
+}
+
+/** Last known DigiLocker status (works offline). */
+export function cachedDigiLockerStatus(householdId: string): DigiLockerStatus | null {
+  try {
+    return JSON.parse(localStorage.getItem(`${DL_STATUS_KEY}_${householdId}`) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+/** Opens DigiLocker's own consent page. The family comes back to `returnTo` with ?digilocker=linked|denied|error. */
+export async function connectDigiLocker(householdId: string, docTypes: string[], returnTo = '/prepare', claimId?: string) {
+  const res = await request<{ authorize_url: string }>(`/households/${householdId}/digilocker/start`, {
+    method: 'POST',
+    householdId,
+    body: JSON.stringify({ doc_types: docTypes, return_to: returnTo, claim_id: claimId || null }),
+  });
+  window.location.assign(res.authorize_url);
+}
+
+export async function disconnectDigiLocker(householdId: string): Promise<DigiLockerStatus> {
+  const st = await request<DigiLockerStatus>(`/households/${householdId}/digilocker`, { method: 'DELETE', householdId });
+  try {
+    localStorage.setItem(`${DL_STATUS_KEY}_${householdId}`, JSON.stringify(st));
+  } catch {
+    // ignore
+  }
+  return st;
+}
+
+/** Documents attached to my claim, DigiLocker status, and what the officer asked for. */
+export async function getClaimDocuments(claimId: string): Promise<ClaimDocumentsView> {
+  const c = await request<any>(`/claims/${claimId}`, { claimId });
+  return {
+    digilocker: c.digilocker || null,
+    documents: c.documents || [],
+    document_requests: c.document_requests || [],
+    household_id: c.household_id || null,
+  };
+}
+
+async function openBlob(path: string, init: any) {
+  const blob = await request<Blob>(path, init);
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export const openClaimDocument = (claimId: string, docId: string) =>
+  openBlob(`/claims/${claimId}/documents/${docId}/file`, { claimId });
+
+/** The family agrees to share a document the officer asked for (opens DigiLocker when needed). */
+export async function approveDocumentRequest(claimId: string, requestId: string, householdId: string) {
+  const res = await request<{ status: string; authorize_url?: string }>(
+    `/claims/${claimId}/document-requests/${requestId}/approve`,
+    { method: 'POST', claimId, householdId }
+  );
+  if (res.authorize_url) window.location.assign(res.authorize_url);
+  return res;
+}
+
+export const staffRequestDocument = (claimId: string, docType: string, note = '') =>
+  request<any>(`/staff/claims/${claimId}/document-requests`, {
+    method: 'POST',
+    staff: true,
+    body: JSON.stringify({ doc_type: docType, note }),
+  });
+
+export const staffRefreshDigiLocker = (claimId: string) =>
+  request<any>(`/staff/claims/${claimId}/digilocker/refresh`, { method: 'POST', staff: true });
+
+export const staffOpenDocument = (claimId: string, docId: string) =>
+  openBlob(`/staff/claims/${claimId}/documents/${docId}/file`, { staff: true });
 
 /** Demo / Real DigiLocker: Member 2 returns a consent page URL or provides mock import. */
 export async function startDigiLockerFlow(householdId: string): Promise<{ consent_url: string; banner: string } | null> {
@@ -1015,6 +1176,7 @@ export async function getMeshKey(): Promise<any> {
       } catch {
         // private mode: keep it for this visit only
       }
+      relay.configureRelay(MESH_URL, key).catch((e) => console.warn('Relay not configured', e));
       return key;
     } catch (e) {
       console.warn('Could not fetch the mesh key; using the saved one', e);
@@ -1163,3 +1325,31 @@ export async function checkMeshReceipt(envelope: SealedClaimEnvelope): Promise<S
 }
 
 export { getStoredMeshEnvelopes, removeMeshEnvelope };
+
+// ---------- automatic phone-to-phone relay (installed Android app) ----------
+
+/** Seal an offline claim with all its photos, voice/text and vault documents, and hand it to
+ *  the native relay. Nearby phones carry it until one reaches the internet. */
+export async function relayOfflineClaim(localClaimId: string) {
+  const key = await getMeshKey();
+  if (!key.receipt_public_key_p256) throw new Error('Open the app once with internet to update the relief office key.');
+  const householdId = getSavedHouseholdId();
+  const household = householdId
+    ? {
+        id: householdId,
+        token: householdTokenFor(householdId),
+        digilockerDocs: cachedDigiLockerStatus(householdId)?.consented_docs || [],
+      }
+    : null;
+  return relay.sendClaimViaRelay(localClaimId, key, saveToken, household);
+}
+
+/** Call once at app start: fetch the key while online so the relay works later with no signal. */
+export async function prepareRelay(): Promise<void> {
+  if (DEMO_MODE || !relay.nativeRelayAvailable()) return;
+  try {
+    await getMeshKey();
+  } catch {
+    // offline and never configured: the Mesh page explains what to do
+  }
+}

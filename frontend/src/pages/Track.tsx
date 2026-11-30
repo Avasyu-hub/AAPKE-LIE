@@ -1,3 +1,4 @@
+import ClaimDocuments from '../components/ClaimDocuments';
 // src/pages/Track.tsx
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -537,6 +538,7 @@ export const Track: React.FC = () => {
               )}
             </div>
           )}
+          <ClaimDocuments claimId={statusData.claim_id} />
         </div>
       )}
     </div>

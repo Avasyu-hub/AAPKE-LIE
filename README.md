@@ -4,6 +4,15 @@ This folder is the complete Aapke Liye app: a **FastAPI backend** (Firebase Fire
 
 ---
 
+## Deploy in one click
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Avasyu-hub/AAPKE-LIE)
+
+Render reads `render.yaml`, builds the `Dockerfile` and takes all settings from `backend/deploy.env`.
+It asks for one value, `GOOGLE_CREDENTIALS_JSON` (a Google service-account key), so claims are saved in Firestore.
+Cloud Run (Mumbai, faster) does not need it: see [DEPLOY.md](DEPLOY.md).
+
+
 ## 🚀 Key Improvements & Real Implementations
 
 ### 1. Database: Firebase Firestore Native

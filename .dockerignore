@@ -10,3 +10,5 @@ backend/storage
 **/__pycache__
 **/*.pyc
 .venv
+
+cloudrun.env.yaml

@@ -6,9 +6,13 @@ import logging
 from typing import Any, Dict, List, Optional
 from pathlib import Path
 
-from fastapi import APIRouter, Header, HTTPException, Query
+import secrets
+from datetime import datetime, timezone
 
-from .. import config
+from fastapi import APIRouter, Header, HTTPException, Query, Request
+from pydantic import BaseModel
+
+from .. import config, digilocker, doc_fetch
 from ..db import db
 from .status import _verify_staff
 
@@ -59,6 +63,77 @@ async def get_staff_claim(claim_id: str, x_staff_key: Optional[str] = Header(Non
         raise HTTPException(404, "Claim not found")
     db.log_audit(claim_id, "staff_claim_viewed", actor=f"staff:{staff_name}")
     return claim
+
+
+@router.get("/claims/{claim_id}/documents/{doc_id}/file")
+async def staff_open_document(claim_id: str, doc_id: str, x_staff_key: Optional[str] = Header(None)):
+    """An officer opens a document on a claim. Every opening is written to the audit log."""
+    staff_name = _verify_staff(x_staff_key)
+    claim = db.get_claim(claim_id)
+    if not claim:
+        raise HTTPException(404, "Claim not found")
+    try:
+        data, ctype, name = await doc_fetch.read_document(claim, doc_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    db.log_audit(claim_id, "document_opened", actor=f"staff:{staff_name}", doc_id=doc_id)
+    from fastapi import Response
+    return Response(data, media_type=ctype, headers={"Content-Disposition": f'inline; filename="{name}"',
+                                                     "Cache-Control": "private, no-store"})
+
+
+class DocumentRequest(BaseModel):
+    doc_type: str
+    note: str = ""
+
+
+@router.post("/claims/{claim_id}/document-requests")
+async def request_document(claim_id: str, body: DocumentRequest, request: Request, x_staff_key: Optional[str] = Header(None)):
+    """Officer asks for one more document. If the family already allowed it in DigiLocker it is fetched
+    now; otherwise the family sees the request in the app and approves it on DigiLocker's page."""
+    staff_name = _verify_staff(x_staff_key)
+    if body.doc_type not in digilocker.RELIEF_DOCS:
+        raise HTTPException(422, f"doc_type must be one of {sorted(digilocker.RELIEF_DOCS)}")
+    claim = db.get_claim(claim_id)
+    if not claim:
+        raise HTTPException(404, "Claim not found")
+    reqs = claim.setdefault("document_requests", [])
+    existing = next((r for r in reqs if r["doc_type"] == body.doc_type and r["status"] != "received"), None)
+    req = existing or {
+        "id": f"req-{secrets.token_hex(4)}",
+        "doc_type": body.doc_type,
+        "label": digilocker.RELIEF_DOCS[body.doc_type]["label"],
+        "note": body.note[:300],
+        "requested_by": staff_name,
+        "requested_at": datetime.now(timezone.utc).isoformat(),
+        "status": "waiting_for_family",
+    }
+    if not existing:
+        reqs.append(req)
+    household = db.get_household(claim["household_id"]) if claim.get("household_id") else None
+    st = digilocker.status(household)
+    if st["linked"] and body.doc_type in st["consented_docs"]:
+        await doc_fetch.attach_from_digilocker(claim, household, doc_fetch.server_base(request), [body.doc_type],
+                                               reason=f"requested by {staff_name}")
+        doc_fetch.fulfil_requests(claim)
+    db.save_claim(claim_id, claim)
+    db.log_audit(claim_id, "document_requested", actor=f"staff:{staff_name}", doc_type=body.doc_type,
+                 result=req["status"])
+    return {"request": req, "digilocker": claim.get("digilocker"), "documents": claim.get("documents", [])}
+
+
+@router.post("/claims/{claim_id}/digilocker/refresh")
+async def refresh_digilocker(claim_id: str, request: Request, x_staff_key: Optional[str] = Header(None)):
+    """Try DigiLocker again (e.g. after the family connected it, or DigiLocker was down)."""
+    staff_name = _verify_staff(x_staff_key)
+    claim = db.get_claim(claim_id)
+    if not claim:
+        raise HTTPException(404, "Claim not found")
+    household = db.get_household(claim["household_id"]) if claim.get("household_id") else None
+    await doc_fetch.attach_from_digilocker(claim, household, doc_fetch.server_base(request), reason=f"refresh by {staff_name}")
+    doc_fetch.fulfil_requests(claim)
+    db.save_claim(claim_id, claim)
+    return {"digilocker": claim.get("digilocker"), "documents": claim.get("documents", [])}
 
 
 @router.get("/dashboard/{view}")
