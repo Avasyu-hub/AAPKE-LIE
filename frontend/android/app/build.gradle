@@ -19,6 +19,7 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
+        coreLibraryDesugaringEnabled true
     }
     buildTypes {
         release {
@@ -43,6 +44,7 @@ dependencies {
     implementation project(':meshcore')
     // Phone-to-phone transfer over Bluetooth + Wi-Fi with no internet
     implementation "com.google.android.gms:play-services-nearby:19.4.0"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
     implementation "androidx.core:core:$androidxCoreVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
