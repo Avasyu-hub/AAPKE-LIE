@@ -26,6 +26,10 @@ class Attestation(BaseModel):
     intact_before: bool
     damaged_by_disaster: bool
     note: Optional[str] = Field(None, max_length=400)
+    # where the witness is when confirming (optional; asked from their phone's location)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    accuracy_m: Optional[float] = Field(None, ge=0, le=100000)
 
 
 def _claim(token: str):
@@ -88,7 +92,11 @@ async def confirm(token: str, body: Attestation, request: Request):
         "note": (body.note or "").strip(),
         "at": datetime.now(timezone.utc).isoformat(),
         "ip_hash": hashlib.sha256((request.client.host if request.client else "").encode()).hexdigest()[:12],
+        "lat": body.lat,
+        "lon": body.lon,
+        "accuracy_m": body.accuracy_m,
     })
+    claim["witness_checks"] = evidence.witness_check(claim)
     claim["trust"] = trust.compute(claim)
     db.save_claim(claim["id"], claim)
     db.log_audit(claim["id"], "attestation_added", role=body.role)

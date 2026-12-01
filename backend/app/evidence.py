@@ -436,3 +436,46 @@ def read_attest_token(token: str) -> str:
     if exp < time.time():
         raise ValueError("This link has expired. Ask the family for a new one.")
     return claim_id
+
+
+# ----------------------------------------------------------------------------- witness checks
+WITNESS_MANY = 5          # one phone confirming more claims than this is suspicious
+WITNESS_FAR_KM = 10       # witness this far from the property when confirming
+BURST_MIN = 10            # confirmations within this many minutes...
+BURST_COUNT = 3           # ...from the same network, at least this many
+
+
+def witness_check(claim: Dict[str, Any], others: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Are the confirmations trustworthy? Flags a witness who confirms many claims, a witness far
+    from the property when confirming, and a burst of confirmations from one network."""
+    atts = claim.get("attestations") or []
+    if not atts:
+        return {"items": [], "checked_at": _now()}
+    if others is None:
+        others = db.list_claims(limit=1000)
+    counts: Dict[str, int] = {}
+    for o in others:
+        if o.get("id") == claim.get("id"):
+            continue
+        for a in o.get("attestations") or []:
+            counts[a.get("phone_hash")] = counts.get(a.get("phone_hash"), 0) + 1
+    spot = next((p for p in claim.get("photos", []) if _has_gps(p)), None)
+    items = []
+    for i, a in enumerate(atts):
+        flags = []
+        n = counts.get(a.get("phone_hash"), 0)
+        if n >= WITNESS_MANY:
+            flags.append(f"confirmed {n} other claims")
+        if spot and isinstance(a.get("lat"), (int, float)) and isinstance(a.get("lon"), (int, float)):
+            km = metres(spot["lat"], spot["lon"], a["lat"], a["lon"]) / 1000
+            a["distance_km"] = round(km, 1)
+            if km > WITNESS_FAR_KM:
+                flags.append(f"was {round(km)} km from the property when confirming")
+        t = _parse(a.get("at"))
+        same_net = [b for b in atts if b is not a and b.get("ip_hash") == a.get("ip_hash") and t and _parse(b.get("at"))
+                    and abs((_parse(b["at"]) - t).total_seconds()) <= BURST_MIN * 60]
+        if len(same_net) + 1 >= BURST_COUNT:
+            flags.append("several confirmations sent within minutes from the same network")
+        items.append({"index": i, "name": a.get("name"), "flags": flags, "ok": not flags})
+    return {"items": items, "checked_at": _now(),
+            "trusted": sum(1 for x in items if x["ok"]), "flagged": sum(1 for x in items if not x["ok"])}

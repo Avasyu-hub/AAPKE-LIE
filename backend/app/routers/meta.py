@@ -42,3 +42,12 @@ async def get_proof_rules():
 async def list_schemes(lang: str = "en"):
     """Every government and NGO scheme the app knows about."""
     return schemes.catalogue(lang if lang in config.SUPPORTED_LANGUAGES else "en")
+
+
+@router.get("/audit/head")
+async def audit_head():
+    """Newest entry of the tamper-proof audit log: its number and hash only (no data). Recorded
+    outside the server every 30 minutes, so the server cannot quietly rewrite its history."""
+    from ..db import db as _db
+    h = _db._audit_head()
+    return {"seq": h.get("seq"), "hash": h.get("hash"), "at": h.get("at")}

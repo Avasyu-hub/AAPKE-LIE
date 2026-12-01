@@ -25,7 +25,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import disaster_areas, evidence, satellite_change
+from . import disaster_areas, evidence, patterns, satellite_change
 from .db import db
 
 log = logging.getLogger("aapke-liye.trust")
@@ -90,6 +90,19 @@ def compute(claim: Dict[str, Any]) -> Dict[str, Any]:
         add("capture", s, 2, text, hard_warning="fake_gps_app" in flags)
     elif photos:
         add("capture", -0.5, 2, "Photos without the in-app camera proof")
+
+    # 1b. phone sensors at the click (focus distance, shake, tilt)
+    sens = [set(c.get("flags", [])) for c in caps if c.get("sensors")]
+    if sens:
+        if any({"no_motion_sensors"} & f for f in sens):
+            add("sensors", -0.8, 1.5, "A photo was taken on a device without motion sensors (computer or emulator)", needs_review=True)
+        elif any("perfectly_still" in f for f in sens):
+            add("sensors", -0.6, 1.5, "The phone was perfectly still at a click (mounted, or not hand-held)", needs_review=True)
+        elif all({"close_focus", "pointing_down"} <= f for f in sens):
+            add("sensors", -0.7, 1.5, "Every photo was focused within arm's reach with the camera pointing down (possible photo of a screen or paper)",
+                needs_review=True)
+        else:
+            add("sensors", 0.4, 1.5, "Phone sensors fit a hand-held photo of the property")
 
     # 2. live disaster area
     area = (claim.get("area_check") or {}).get("status")
@@ -158,7 +171,8 @@ def compute(claim: Dict[str, Any]) -> Dict[str, Any]:
         needs_review=own.get("status") in ("name_mismatch", "place_mismatch"))
 
     # 9. duplicates
-    dups = (claim.get("duplicates") or {}).get("items") or []
+    # (one phone filing many claims is counted under village patterns, not twice)
+    dups = [d for d in (claim.get("duplicates") or {}).get("items") or [] if d.get("type") != "many_claims_one_phone"]
     if claim.get("duplicates") is not None:
         high = [d for d in dups if d.get("severity") == "high"]
         if high:
@@ -168,11 +182,26 @@ def compute(claim: Dict[str, Any]) -> Dict[str, Any]:
         else:
             add("duplicates", 0.4, 2, "No overlap with other claims (photo, spot, plot, person, phone)")
 
-    # 10. attestations
+    # 9b. village patterns (organised fraud shows across claims)
+    pat = (claim.get("patterns") or {}).get("alerts") or []
+    if claim.get("patterns") is not None:
+        if pat:
+            add("patterns", -0.6, 1.5, pat[0]["detail"] + (f" (+{len(pat) - 1} more)" if len(pat) > 1 else ""), needs_review=True)
+        else:
+            add("patterns", 0.2, 1.5, "Nothing unusual compared with other claims in the village")
+
+    # 10. attestations (only confirmations that pass the witness checks count)
     att = claim.get("attestations") or []
     if att:
-        s = min(1.0, sum(0.8 if a.get("role") in ("panchayat_member", "ward_member") else 0.5 for a in att))
-        add("attestations", s, 2, f"{len(att)} confirmation(s) from neighbours / panchayat")
+        wc = {x["index"]: x for x in (claim.get("witness_checks") or {}).get("items", [])}
+        good = [a for i, a in enumerate(att) if wc.get(i, {"ok": True})["ok"]]
+        bad = [wc[i] for i in range(len(att)) if i in wc and not wc[i]["ok"]]
+        if good:
+            s = min(1.0, sum(0.8 if a.get("role") in ("panchayat_member", "ward_member") else 0.5 for a in good))
+            add("attestations", s, 2, f"{len(good)} confirmation(s) from neighbours / panchayat"
+                + (f" ({len(bad)} more not counted)" if bad else ""))
+        if bad:
+            add("witnesses", -0.6, 1.5, f"Doubtful confirmation: {bad[0]['name']} {bad[0]['flags'][0]}", needs_review=True)
 
     # 11. field visit (officer)
     fv = claim.get("field_visit") or {}
@@ -195,7 +224,7 @@ def compute(claim: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------- running the checks
-EVIDENCE_KEYS = ("area_check", "satellite", "ownership", "duplicates", "trust")
+EVIDENCE_KEYS = ("area_check", "satellite", "ownership", "duplicates", "witness_checks", "patterns", "trust")
 PHOTO_KEYS = ("area_check",)
 
 
@@ -213,8 +242,11 @@ async def run_checks(claim: Dict[str, Any], slow: bool = True, force: bool = Fal
         tasks.append(_guard(evidence.read_claim_documents(claim, force=force), 60))
         await asyncio.gather(*tasks)
         await _guard(_satellite(claim, force=force), 60)
+    others = db.list_claims(limit=1000)
     claim["ownership"] = evidence.ownership_check(claim)
-    claim["duplicates"] = evidence.duplicate_check(claim)
+    claim["duplicates"] = evidence.duplicate_check(claim, others)
+    claim["witness_checks"] = evidence.witness_check(claim, others)
+    claim["patterns"] = patterns.claim_patterns(claim, others)
     claim["trust"] = compute(claim)
     return claim["trust"]
 

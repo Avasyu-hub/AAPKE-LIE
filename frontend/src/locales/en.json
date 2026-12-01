@@ -593,7 +593,8 @@
     "device": "Phone ID {{id}}",
     "openMap": "Open location on map",
     "timeSatellite": "time from GPS satellites",
-    "phoneClock": "The phone's clock said {{time}}"
+    "phoneClock": "The phone's clock said {{time}}",
+    "sensors": "Phone sensors: focus {{focus}} · tilt {{tilt}} · compass {{heading}} · hand shake {{shake}}"
   },
   "area": {
     "inside": "Inside live disaster area",
@@ -645,7 +646,14 @@
     "fvConfirm": "Damage confirmed",
     "fvPartly": "Partly",
     "fvNo": "Not as claimed",
-    "chip": "Trust {{score}}"
+    "chip": "Trust {{score}}",
+    "witnessDistance": "{{km}} km from the property",
+    "witnessNotCounted": "Not counted:",
+    "patterns": "Patterns across claims in this village",
+    "history": "Claim history (tamper-proof log)",
+    "showHistory": "Show who did what, and when",
+    "chainOk": "Log intact: {{n}} recent entries checked, none changed or removed",
+    "chainBroken": "WARNING: the log was changed ({{n}} problems)"
   },
   "evidence": {
     "before": "BEFORE",
@@ -693,7 +701,8 @@
     "intact": "Their house / land was fine before the disaster",
     "damaged": "It was damaged by this disaster",
     "note": "Anything the officer should know (optional)",
-    "send": "Send confirmation"
+    "send": "Send confirmation",
+    "location": "Your phone may ask to share your location: confirming from near the property counts more."
   },
   "attest": {
     "shareText": "Please confirm my disaster relief claim on Aapke Liye (takes 1 minute): {{url}}",
@@ -701,5 +710,11 @@
     "title": "Ask a neighbour or panchayat member to confirm",
     "body": "They open a link on their own phone and confirm your house was fine before and damaged by the disaster. This helps the officer approve faster.",
     "share": "Share confirmation link"
+  },
+  "patterns": {
+    "title": "Village pattern alerts",
+    "found": "{{n}} pattern(s) worth a look",
+    "none": "No unusual patterns across claims.",
+    "summary": "{{n}} claims · median Rs. {{median}} · {{inside}} inside disaster area"
   }
 }

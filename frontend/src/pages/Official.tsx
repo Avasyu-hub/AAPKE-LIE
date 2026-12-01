@@ -3,6 +3,7 @@ import { PhotoCaptureInfo } from '../components/PhotoCaptureInfo';
 import { AreaCheckBadge } from '../components/AreaCheckBadge';
 import { TrustPanel } from '../components/TrustPanel';
 import { PhotoEvidence } from '../components/PhotoEvidence';
+import { PatternAlerts } from '../components/PatternAlerts';
 // src/pages/Official.tsx
 import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
@@ -364,6 +365,9 @@ export const Official: React.FC = () => {
             </>
             )}
           </div>
+
+          {/* Village pattern alerts (organised fraud shows across claims) */}
+          {!DEMO_MODE && <PatternAlerts onOpenClaim={handleSelectClaim} />}
 
           {/* Priority List (Elderly, Disabled, Single Mothers) */}
           <div className="card-soft" style={{ padding: '26px' }}>

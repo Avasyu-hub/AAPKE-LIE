@@ -57,6 +57,18 @@ export interface CaptureInput {
   height: number;
   /** Android app: GPS-chip reading taken at the click (satellite time, fake-GPS check). */
   sat?: SatelliteFix | null;
+  /** phone sensors at the click: camera focus distance, shake, tilt, compass */
+  sensors?: CaptureSensors | null;
+}
+
+export interface CaptureSensors {
+  focus_m: number | null;
+  focus_mode: string | null;
+  zoom: number | null;
+  motion: { samples: number; accel_std: number | null; gyro_mean: number | null };
+  tilt: { pitch: number | null; roll: number | null };
+  heading: number | null;
+  mobile: boolean;
 }
 
 export async function signCapture(input: CaptureInput): Promise<CaptureMeta> {
@@ -79,6 +91,7 @@ export async function signCapture(input: CaptureInput): Promise<CaptureMeta> {
     sat_fix_age_ms: sat ? Math.round(sat.fixAgeMs ?? 0) : null,
     mock_location: input.sat?.fix ? !!input.sat.mock : null,
     auto_time: input.sat ? input.sat.autoTime : null,
+    sensors: input.sensors || null,
     nonce: input.nonce,
     device_key: key.spki,
     w: input.width,

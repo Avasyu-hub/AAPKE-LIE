@@ -2,7 +2,7 @@
 # server, so the officers' live map and the photo-location checks stay current even when nobody is
 # using the app. The server never reads the feeds more often than every 30 minutes, whatever calls it.
 # Side effect: this also keeps the free Render server awake (it would otherwise sleep after 15 min).
-name: Refresh live disaster areas
+name: Refresh live disaster areas + record audit hash
 
 on:
   schedule:
@@ -20,3 +20,12 @@ jobs:
         run: |
           curl -sS --max-time 120 --retry 2 --retry-delay 20 "$SERVER/disasters/refresh" -o out.json -w "HTTP %{http_code}\n"
           head -c 1500 out.json; echo
+      - name: Record the audit log's newest hash (outside witness for the tamper-proof log)
+        env:
+          SERVER: ${{ vars.APP_SERVER_URL || 'https://aapke-liye.onrender.com' }}
+        run: |
+          # This run's log (kept by GitHub with its own timestamp) holds the audit chain's newest
+          # number + hash. If anyone later rewrote older audit entries, the chain would no longer
+          # lead to the hashes recorded here.
+          curl -sS --max-time 60 "$SERVER/audit/head" || true
+          echo

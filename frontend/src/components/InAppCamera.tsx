@@ -6,6 +6,7 @@ import { Camera, Check, MapPin, RotateCcw, X, Clock, AlertTriangle } from 'lucid
 import { getPhotoNonce } from '../api/client';
 import { chooseLocation, signCapture } from '../utils/captureProof';
 import { latestSatelliteFix, startSatelliteTime, stopSatelliteTime } from '../utils/satelliteTime';
+import { SensorRecorder } from '../utils/captureSensors';
 import type { CaptureMeta } from '../types/api';
 
 const MAX_PX = 1600; // same size the mesh relay sends, so the signed photo travels unchanged
@@ -47,6 +48,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
   const streamRef = useRef<MediaStream | null>(null);
   const fixRef = useRef<GeolocationPosition | null>(null);
   const nonceRef = useRef<string | null>(null);
+  const sensorsRef = useRef<SensorRecorder | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fix, setFix] = useState<GeolocationPosition | null>(null);
@@ -123,6 +125,9 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
     });
     // Android app: listen to the GPS chip for satellite time (works offline, ignores the date setting)
     startSatelliteTime();
+    // phone sensors (shake, tilt, compass) for the photo proof
+    sensorsRef.current = new SensorRecorder();
+    sensorsRef.current.start();
 
     const tick = setInterval(() => setNow(new Date()), 1000);
     const waitTimer = setTimeout(() => setWaitedLong(true), GPS_WAIT_MS);
@@ -132,6 +137,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
       clearTimeout(waitTimer);
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       stopSatelliteTime();
+      sensorsRef.current?.stop();
       stop();
     };
   }, [open, claimId, stop, t, nonceFor]);
@@ -146,6 +152,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
     setBusy(true);
     try {
       const capturedAt = new Date();
+      const sensors = sensorsRef.current?.read(streamRef.current?.getVideoTracks()[0] || null) || null;
       const sat = await latestSatelliteFix();
       const at = fixRef.current;
       const scale = Math.min(1, MAX_PX / Math.max(video.videoWidth, video.videoHeight));
@@ -175,7 +182,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
       const blob: Blob = await new Promise((res, rej) =>
         canvas.toBlob((b) => (b ? res(b) : rej(new Error('capture failed'))), 'image/jpeg', QUALITY)
       );
-      const capture = await signCapture({ blob, claimId, nonce: nonceRef.current, capturedAt, fix: at, width: w, height: h, sat });
+      const capture = await signCapture({ blob, claimId, nonce: nonceRef.current, capturedAt, fix: at, width: w, height: h, sat, sensors });
       const file = new File([blob], `damage_${capturedAt.getTime()}.jpg`, { type: 'image/jpeg' });
       setShot({ file, capture, previewUrl: URL.createObjectURL(blob) });
     } catch {

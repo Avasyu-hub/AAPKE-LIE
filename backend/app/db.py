@@ -2,6 +2,9 @@
 Real Firebase Firestore Database Service for Aapke Liye
 Uses project: trusty-obelisk-515402-p3
 """
+import hashlib
+import hmac
+import json
 import logging
 import os
 import subprocess
@@ -70,6 +73,8 @@ class FirestoreDatabase:
         self._memory_envelopes: Dict[str, Dict[str, Any]] = {}
         self._memory_receipts: Dict[str, Dict[str, Any]] = {}
         self._memory_audit: List[Dict[str, Any]] = []
+        self._audit_lock = threading.Lock()
+        self._audit_head_cache: Optional[Dict[str, Any]] = None
         self._memory_areas: Dict[str, Dict[str, Any]] = {}
         self._memory_meta: Dict[str, Dict[str, Any]] = {}
 
@@ -302,21 +307,97 @@ class FirestoreDatabase:
                 pass  # already indexed by an earlier claim -> keep the first one
 
     # ---------------- Audit Trail ----------------
+    # ---------------- Tamper-proof audit log ----------------
+    # Every entry is chained to the one before it: hash = HMAC(server secret, previous hash + entry).
+    # Changing, deleting or inserting any entry breaks every hash after it, and without the server
+    # secret nobody can rebuild the chain. The newest hash ("head") is also published (GET /audit/head)
+    # and recorded every 30 minutes by a GitHub workflow, so even the server cannot quietly rewrite
+    # history. Used for officer actions (status changes, field visits, document openings...).
+    GENESIS = "0" * 64
+
+    @staticmethod
+    def _audit_canonical(entry: Dict[str, Any]) -> str:
+        body = {k: entry[k] for k in ("seq", "timestamp", "claim_id", "event", "actor", "extra", "prev_hash")}
+        return json.dumps(body, sort_keys=True, separators=(",", ":"), default=str)
+
+    @staticmethod
+    def _audit_mac(text: str) -> str:
+        from .mesh_crypto import mesh_engine  # late import: mesh_crypto imports this module's config
+        return hmac.new(mesh_engine.derive_secret("audit-chain-v1"), text.encode(), hashlib.sha256).hexdigest()
+
+    def _audit_head(self) -> Dict[str, Any]:
+        if self._audit_head_cache is None:
+            self._audit_head_cache = self.get_meta("audit_chain") or {"seq": 0, "hash": self.GENESIS}
+        return self._audit_head_cache
+
     def log_audit(self, claim_id: Optional[str], event: str, actor: str = "system", **extra):
-        entry = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "claim_id": claim_id,
-            "event": event,
-            "actor": actor,
-            "extra": extra,
-        }
+        with self._audit_lock:
+            head = self._audit_head()
+            entry = {
+                "seq": int(head["seq"]) + 1,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "claim_id": claim_id,
+                "event": event,
+                "actor": actor,
+                "extra": json.loads(json.dumps(extra, default=str)),
+                "prev_hash": head["hash"],
+            }
+            try:
+                entry["hash"] = self._audit_mac(self._audit_canonical(entry))
+            except Exception as e:  # never lose an audit entry because of the chain
+                log.error("Audit chain hash failed: %s", e)
+                entry["hash"] = None
+            client = self.get_client()
+            if client:
+                try:
+                    client.collection("audit_logs").document(f"{entry['seq']:012d}").set(entry)
+                except Exception as e:
+                    log.error("Firestore log_audit failed: %s", e)
+            self._memory_audit.append(entry)
+            if entry["hash"]:
+                self._audit_head_cache = {"seq": entry["seq"], "hash": entry["hash"], "at": entry["timestamp"]}
+                self.set_meta("audit_chain", self._audit_head_cache)
+
+    def audit_entries(self, claim_id: Optional[str] = None, since_seq: int = 0, limit: int = 2000) -> List[Dict[str, Any]]:
         client = self.get_client()
         if client:
             try:
-                client.collection("audit_logs").add(entry)
+                q = client.collection("audit_logs")
+                if claim_id:
+                    q = q.where("claim_id", "==", claim_id)
+                else:
+                    q = q.where("seq", ">", since_seq).order_by("seq").limit(limit)
+                rows = [d.to_dict() for d in q.stream()]
+                return sorted((r for r in rows if r.get("seq")), key=lambda r: r["seq"])[:limit]
             except Exception as e:
-                log.error("Firestore log_audit failed: %s", e)
-        self._memory_audit.append(entry)
+                log.error("Firestore audit_entries failed: %s", e)
+        rows = [e for e in self._memory_audit if e.get("seq") and (not claim_id or e.get("claim_id") == claim_id)
+                and e["seq"] > since_seq]
+        return sorted(rows, key=lambda r: r["seq"])[:limit]
+
+    def verify_audit(self, last_n: int = 2000) -> Dict[str, Any]:
+        """Re-computes the chain for the newest entries. Reports the first entry that was changed,
+        removed or inserted."""
+        head = self._audit_head()
+        start = max(0, int(head["seq"]) - last_n)
+        rows = self.audit_entries(since_seq=start, limit=last_n + 1)
+        problems = []
+        prev = None
+        for r in rows:
+            if prev is not None and r["seq"] != prev["seq"] + 1:
+                problems.append({"seq": prev["seq"] + 1, "problem": "entry missing"})
+            if prev is not None and r.get("prev_hash") != prev.get("hash"):
+                problems.append({"seq": r["seq"], "problem": "does not follow the previous entry"})
+            try:
+                if r.get("hash") != self._audit_mac(self._audit_canonical(r)):
+                    problems.append({"seq": r["seq"], "problem": "entry was changed"})
+            except Exception:
+                problems.append({"seq": r.get("seq"), "problem": "entry is damaged"})
+            prev = r
+        if rows and rows[-1]["seq"] != head["seq"]:
+            problems.append({"seq": head["seq"], "problem": "newest entries missing"})
+        return {"ok": not problems, "checked": len(rows), "from_seq": rows[0]["seq"] if rows else None,
+                "head": head, "problems": problems[:20]}
 
 
 db = FirestoreDatabase()

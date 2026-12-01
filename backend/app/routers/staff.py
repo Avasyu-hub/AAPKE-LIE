@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from .. import config, digilocker, disaster_areas, doc_fetch, evidence, trust
+from .. import config, digilocker, disaster_areas, doc_fetch, evidence, patterns, trust
 from ..db import db
 from .status import _verify_staff
 
@@ -101,6 +101,23 @@ async def record_field_visit(claim_id: str, body: FieldVisit, x_staff_key: Optio
     db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "field_visit_recorded", actor=f"staff:{staff_name}", result=body.result)
     return claim
+
+
+@router.get("/claims/{claim_id}/history")
+async def claim_history(claim_id: str, x_staff_key: Optional[str] = Header(None)):
+    """Every recorded action on a claim (who, what, when), from the tamper-proof audit log."""
+    _verify_staff(x_staff_key)
+    rows = db.audit_entries(claim_id=claim_id, limit=500)
+    keep = {"seq", "timestamp", "event", "actor", "extra", "hash"}
+    return {"entries": [{k: r.get(k) for k in keep} for r in rows if r.get("event") != "staff_claim_viewed"],
+            "chain": db.verify_audit(last_n=500)}
+
+
+@router.get("/audit/verify")
+async def audit_verify(x_staff_key: Optional[str] = Header(None)):
+    """Re-checks the audit chain: reports any entry that was changed, removed or inserted."""
+    _verify_staff(x_staff_key)
+    return db.verify_audit()
 
 
 @router.post("/claims/{claim_id}/recheck")
@@ -285,6 +302,11 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
                 "properties": {"intensity": intensity, "weight": intensity * 10},
             })
         return {"type": "FeatureCollection", "features": features}
+
+    elif view == "patterns":
+        # Village pattern alerts: amounts far above the village, one phone filing many claims,
+        # bursts, odd-one-out locations, the same witness on many claims
+        return patterns.village_report(all_claims)
 
     elif view in ("flood-extent.geojson", "disaster-areas.geojson"):
         # Live affected areas from SACHET, GDACS, USGS and NASA FIRMS (no fixed or demo maps).

@@ -30,7 +30,15 @@ const Confirm: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
-      await sendAttestation(token, form);
+      // where the witness is (optional): a confirmation from far away counts for less
+      const where = await new Promise<GeolocationPosition | null>((res) => {
+        if (!('geolocation' in navigator)) return res(null);
+        navigator.geolocation.getCurrentPosition(res, () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+      });
+      await sendAttestation(token, {
+        ...form,
+        ...(where ? { lat: where.coords.latitude, lon: where.coords.longitude, accuracy_m: Math.round(where.coords.accuracy) } : {}),
+      });
       setDone(true);
     } catch (err) {
       setError(errorText(err));
@@ -72,7 +80,8 @@ const Confirm: React.FC = () => {
             </div>
           </div>
           <p style={{ fontWeight: 600, color: 'var(--text-muted)', marginTop: 12 }}>
-            {t('confirm.honest', 'Only confirm what you know yourself. A false statement can be checked by the officer.')}
+            {t('confirm.honest', 'Only confirm what you know yourself. A false statement can be checked by the officer.')}{' '}
+            {t('confirm.location', 'Your phone may ask to share your location: confirming from near the property counts more.')}
           </p>
           <form onSubmit={submit}>
             <label style={label}>

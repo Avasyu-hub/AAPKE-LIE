@@ -109,6 +109,7 @@ export interface Attestation {
   confirms: { knows_family: boolean; lives_there: boolean; intact_before: boolean; damaged_by_disaster: boolean };
   note?: string;
   at: string;
+  distance_km?: number;
 }
 
 export interface PhotoComparison {
@@ -178,6 +179,10 @@ export interface PhotoCapture {
   phone_time?: string;
   satellite_time?: string | null;
   mock_location?: boolean;
+  sensors?: {
+    focus_m?: number | null; focus_mode?: string | null; zoom?: number | null; motion_samples?: number;
+    accel_std?: number | null; gyro_mean?: number | null; pitch?: number | null; heading?: number | null; mobile?: boolean;
+  } | null;
   server_window?: { from: string; to: string } | null;
   lat: number | null;
   lon: number | null;
@@ -287,6 +292,8 @@ export interface ClaimOut {
   duplicates?: { items: { type: string; claim_id: string; detail: string; severity: string }[] } | null;
   attestations?: Attestation[];
   field_visit?: { result: 'confirmed' | 'partly' | 'not_confirmed'; note?: string; by?: string; at?: string } | null;
+  witness_checks?: { items: { index: number; name: string; flags: string[]; ok: boolean }[] } | null;
+  patterns?: { alerts: { type: string; detail: string; claims?: string[] }[]; village_claims: number } | null;
   photos: PhotoOut[];
   recordings: RecordingOut[];
   history: StatusEventOut[];

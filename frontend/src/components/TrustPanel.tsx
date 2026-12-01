@@ -4,9 +4,9 @@
 // score is advice, never an automatic rejection.
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, AlertTriangle, MinusCircle, CircleDashed, RefreshCw, MapPinned, Satellite, FileCheck2, Users, Copy } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, MinusCircle, CircleDashed, RefreshCw, MapPinned, Satellite, FileCheck2, Users, Copy, History, Lock } from 'lucide-react';
 import type { ClaimOut } from '../types/api';
-import { recordFieldVisit, recheckClaim, errorText } from '../api/client';
+import { recordFieldVisit, recheckClaim, getClaimHistory, errorText, AuditEntry, AuditChainCheck } from '../api/client';
 
 const BAND = {
   high: { bg: '#E8F5E9', fg: '#1E7B3C', ring: '#2E9E50' },
@@ -34,7 +34,17 @@ export const TrustPanel: React.FC<{ claim: ClaimOut; onChange: (c: ClaimOut) => 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [history, setHistory] = useState<{ entries: AuditEntry[]; chain: AuditChainCheck } | null>(null);
   const tr = claim.trust;
+  const wchecks = Object.fromEntries((claim.witness_checks?.items || []).map((w) => [w.index, w]));
+  const pats = claim.patterns?.alerts || [];
+  const loadHistory = async () => {
+    try {
+      setHistory(await getClaimHistory(claim.id));
+    } catch (e) {
+      setMsg(errorText(e));
+    }
+  };
   const own = claim.ownership;
   const sat = claim.satellite;
   const dups = claim.duplicates?.items || [];
@@ -206,6 +216,21 @@ export const TrustPanel: React.FC<{ claim: ClaimOut; onChange: (c: ClaimOut) => 
         </div>
       )}
 
+      {/* village patterns */}
+      {pats.length > 0 && (
+        <div style={{ ...card, borderColor: '#E3A72F' }}>
+          <h4 style={h4}><AlertTriangle size={17} color="#8A5A00" /> {t('trust.patterns', 'Patterns across claims in this village')}</h4>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {pats.map((p, i) => (
+              <li key={i} style={{ fontSize: '0.9rem', fontWeight: 600, color: '#8A5A00' }}>
+                {p.detail}
+                {p.claims?.length ? ` (${p.claims.slice(0, 4).join(', ')}${p.claims.length > 4 ? '…' : ''})` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* attestations */}
       <div style={card}>
         <h4 style={h4}><Users size={17} /> {t('trust.attestations', 'Confirmations from neighbours / panchayat')}</h4>
@@ -216,6 +241,12 @@ export const TrustPanel: React.FC<{ claim: ClaimOut; onChange: (c: ClaimOut) => 
             {atts.map((a, i) => (
               <li key={i} style={{ fontSize: '0.9rem', fontWeight: 600 }}>
                 {a.name} ({a.role.replace('_', ' ')}{a.relation ? `, ${a.relation}` : ''}) · {a.phone_masked} · {fmt(a.at)}
+                {typeof a.distance_km === 'number' && ` · ${t('trust.witnessDistance', { km: a.distance_km, defaultValue: `${a.distance_km} km from the property` })}`}
+                {wchecks[i] && !wchecks[i].ok && (
+                  <div style={{ color: '#A93226', fontSize: '0.84rem', fontWeight: 700 }}>
+                    ⚠ {t('trust.witnessNotCounted', 'Not counted:')} {wchecks[i].flags.join(' · ')}
+                  </div>
+                )}
                 <div style={small}>
                   {[a.confirms.lives_there && t('trust.livesThere', 'lives there'), a.confirms.intact_before && t('trust.intactBefore', 'was intact before'),
                     a.confirms.damaged_by_disaster && t('trust.damagedByDisaster', 'damaged by the disaster')].filter(Boolean).join(' · ')}
@@ -251,6 +282,36 @@ export const TrustPanel: React.FC<{ claim: ClaimOut; onChange: (c: ClaimOut) => 
           </button>
         </div>
         {msg && <div style={{ ...small, marginTop: 8 }}>{msg}</div>}
+      </div>
+
+      {/* tamper-proof history */}
+      <div style={card}>
+        <h4 style={h4}><History size={17} /> {t('trust.history', 'Claim history (tamper-proof log)')}</h4>
+        {!history ? (
+          <button className="btn-pill btn-outline-pill" onClick={loadHistory} style={{ minHeight: 40 }}>
+            {t('trust.showHistory', 'Show who did what, and when')}
+          </button>
+        ) : (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: '0.88rem',
+              color: history.chain.ok ? '#1E7B3C' : '#A93226', marginBottom: 6 }}>
+              <Lock size={15} />
+              {history.chain.ok
+                ? t('trust.chainOk', { n: history.chain.checked, defaultValue: `Log intact: ${history.chain.checked} recent entries checked, none changed or removed` })
+                : t('trust.chainBroken', { n: history.chain.problems.length, defaultValue: `WARNING: the log was changed (${history.chain.problems.length} problems)` })}
+            </div>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: 260, overflowY: 'auto' }}>
+              {history.entries.map((e) => (
+                <li key={e.seq} style={{ ...small, padding: '3px 0', borderBottom: '1px solid #F0EEE9' }}>
+                  <strong style={{ color: 'var(--text)' }}>{new Date(e.timestamp).toLocaleString('en-IN', { hour12: false })}</strong>{' '}
+                  · {e.event.replace(/_/g, ' ')} · {e.actor}
+                  {e.extra?.new ? ` → ${e.extra.new}` : e.extra?.result ? ` → ${e.extra.result}` : ''}
+                  <span style={{ color: '#AAA' }}> · #{e.seq}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
     </div>
   );

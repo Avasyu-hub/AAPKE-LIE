@@ -92,6 +92,17 @@ export const PhotoCaptureInfo: React.FC<{ photo: PhotoOut; officer?: boolean }> 
               </>
             )}
           </div>
+          {c.sensors && (
+            <div>
+              {t('capture.sensors', {
+                focus: c.sensors.focus_m != null ? `${c.sensors.focus_m} m` : '—',
+                tilt: c.sensors.pitch != null ? `${Math.round(c.sensors.pitch)}°` : '—',
+                heading: c.sensors.heading != null ? `${Math.round(c.sensors.heading)}°` : '—',
+                shake: c.sensors.motion_samples ? (c.sensors.accel_std ?? 0).toFixed(3) : '—',
+                defaultValue: `Phone sensors: focus ${c.sensors.focus_m != null ? `${c.sensors.focus_m} m` : '—'} · tilt ${c.sensors.pitch != null ? `${Math.round(c.sensors.pitch)}°` : '—'} · compass ${c.sensors.heading != null ? `${Math.round(c.sensors.heading)}°` : '—'} · hand shake ${c.sensors.motion_samples ? (c.sensors.accel_std ?? 0).toFixed(3) : '—'}`,
+              })}
+            </div>
+          )}
           {c.flag_text?.length > 0 && (
             <ul style={{ margin: '8px 0 0', paddingLeft: '18px', color: 'var(--accent)' }}>
               {c.flag_text.map((f) => (

@@ -64,9 +64,47 @@ FLAG_TEXT = {
     "phone_clock_changed": "The phone's date/time was different from the GPS satellite time (the satellite time is used)",
     "fake_gps_app": "Location came from a fake-GPS app: location and satellite time cannot be trusted",
     "auto_time_off": "\"Automatic date & time\" was turned off on the phone",
+    "close_focus": "Camera was focused very close (under 35 cm): fine for a close-up of a crack, but check it is not a photo of a screen or printout",
+    "perfectly_still": "The phone was perfectly still at the click (mounted, or not a real handheld phone)",
+    "no_motion_sensors": "Taken on a device without motion sensors (a computer or an emulator, not a phone)",
+    "pointing_down": "Camera pointed straight down at the click (as when photographing a screen or paper on a table)",
     "satellite_time_mismatch": "GPS satellite time does not fit the server's record",
 }
-SAT_CLOCK_DIFF = timedelta(minutes=2)  # phone clock vs satellite time difference that counts as "changed"
+SAT_CLOCK_DIFF = timedelta(minutes=2)
+CLOSE_FOCUS_M = 0.35      # nearer than this the lens was focused on something within arm's reach
+STILL_ACCEL = 0.012       # m/s^2 spread: a hand-held phone always shakes more than this
+STILL_GYRO = 0.05         # deg/s
+MIN_MOTION_SAMPLES = 15
+
+
+def analyse_sensors(sensors: Any) -> Tuple[Dict[str, Any], List[str]]:
+    """What the phone's own sensors said at the click (camera focus, shake, tilt, compass).
+    A photo of a screen or printout is usually focused within arm's reach, often with the phone
+    pointing down at a table; an emulator or computer has no motion sensors at all."""
+    if not isinstance(sensors, dict):
+        return {}, []
+    flags: List[str] = []
+    focus = _num(sensors.get("focus_m"))
+    motion = sensors.get("motion") if isinstance(sensors.get("motion"), dict) else {}
+    samples = int(_num(motion.get("samples")) or 0)
+    accel = _num(motion.get("accel_std"))
+    gyro = _num(motion.get("gyro_mean"))
+    tilt = sensors.get("tilt") if isinstance(sensors.get("tilt"), dict) else {}
+    pitch = _num(tilt.get("pitch"))
+    if focus is not None and 0 < focus < CLOSE_FOCUS_M:
+        flags.append("close_focus")
+    if samples >= MIN_MOTION_SAMPLES and accel is not None and gyro is not None and accel < STILL_ACCEL and gyro < STILL_GYRO:
+        flags.append("perfectly_still")
+    if samples == 0 and sensors.get("mobile") is False:
+        flags.append("no_motion_sensors")
+    if pitch is not None and abs(pitch) < 15:  # 0 = flat, screen facing up; 90 = upright
+        flags.append("pointing_down")
+    summary = {
+        "focus_m": focus, "focus_mode": sensors.get("focus_mode"), "zoom": _num(sensors.get("zoom")),
+        "motion_samples": samples, "accel_std": accel, "gyro_mean": gyro, "pitch": pitch,
+        "heading": _num(sensors.get("heading")), "mobile": sensors.get("mobile"),
+    }
+    return summary, flags  # phone clock vs satellite time difference that counts as "changed"
 
 
 class ProofError(ValueError):
@@ -248,7 +286,11 @@ def check(
         if others and max(_km((lat, lon), o) for o in others) > FAR_KM:
             flags.append("far_from_other_photos")
 
-    # 5. Which phone.
+    # 5. What the phone's sensors said (focus distance, shake, tilt, compass)
+    sensors, sensor_flags = analyse_sensors(proof.get("sensors"))
+    flags.extend(sensor_flags)
+
+    # 6. Which phone.
     dev = device_id(device_key)
     known = {(p.get("capture") or {}).get("device") for p in claim.get("photos", [])} - {None}
     if known and dev not in known:
@@ -271,6 +313,7 @@ def check(
         "accuracy_m": acc,
         "location_at": proof.get("location_at"),
         "device": dev,
+        "sensors": sensors or None,
         "width": proof.get("w"),
         "height": proof.get("h"),
         "flags": flags,

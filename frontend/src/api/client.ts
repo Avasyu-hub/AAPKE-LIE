@@ -534,6 +534,26 @@ export async function recordFieldVisit(claimId: string, result: 'confirmed' | 'p
   }));
 }
 
+export interface AuditEntry {
+  seq: number;
+  timestamp: string;
+  event: string;
+  actor: string;
+  extra: Record<string, any>;
+  hash: string | null;
+}
+export interface AuditChainCheck {
+  ok: boolean;
+  checked: number;
+  head: { seq: number; hash: string; at?: string };
+  problems: { seq: number; problem: string }[];
+}
+
+/** Officer: every recorded action on a claim, from the tamper-proof log, plus a chain check. */
+export async function getClaimHistory(claimId: string): Promise<{ entries: AuditEntry[]; chain: AuditChainCheck }> {
+  return request(`/staff/claims/${claimId}/history`, { staff: true });
+}
+
 /** Officer: run every automatic check again now. */
 export async function recheckClaim(claimId: string): Promise<void> {
   await request(`/staff/claims/${claimId}/recheck`, { method: 'POST', staff: true });
