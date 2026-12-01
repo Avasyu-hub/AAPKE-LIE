@@ -19,9 +19,11 @@ async def status():
 
 @router.get("/refresh")
 async def refresh():
-    """Reads the live feeds if the data is older than the refresh interval (called every 30 min by a
-    scheduled GitHub workflow, so the map stays current). Never refreshes more often than that."""
-    return await disaster_areas.refresh()
+    """Starts reading the live feeds in the background if the data is older than the refresh
+    interval (called every 30 min by a scheduled GitHub workflow, so the map stays current) and
+    answers at once. Never refreshes more often than the interval."""
+    await disaster_areas.ensure_fresh(wait_if_empty=False)
+    return disaster_areas._status() or {"last_run": None, "note": "first refresh is starting"}
 
 
 @router.get("/areas.geojson")

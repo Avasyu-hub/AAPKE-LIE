@@ -54,6 +54,8 @@ KEEP_DAYS = 60                        # areas older than this are removed
 PHOTO_AFTER_DAYS = 30                 # damage photos may be taken up to this long after an event ends
 PENDING_DAYS = 7                      # how long to wait for a live map before "no live data"
 MAX_GEOMETRY_CHARS = 250_000          # Firestore documents are limited to 1 MB
+FEED_TIMEOUT_S = 240                  # one slow feed must not hold up the others
+SACHET_PER_RUN = 40                   # new alerts processed per refresh (keeps one run short)
 USER_AGENT = "AapkeLiye-relief/1.0 (+https://aapke-liye.onrender.com)"
 
 SOURCES = ["SACHET", "GDACS", "USGS", "NASA FIRMS", "Copernicus GFM"]
@@ -158,12 +160,29 @@ def _clean(geom):
     return None if geom is None or geom.is_empty else geom
 
 
+SIMPLIFY_DEG = 0.0008  # ~80 m: far finer than any alert or satellite edge, keeps shapes small
+
+
+def _round_coords(obj):
+    if isinstance(obj, (list, tuple)):
+        if obj and isinstance(obj[0], (int, float)):
+            return [round(obj[0], 5), round(obj[1], 5)]
+        return [_round_coords(o) for o in obj]
+    return obj
+
+
 def _compact(geom) -> str:
-    """GeoJSON text small enough for one database document."""
-    tol = 0.0005
-    text = json.dumps(mapping(geom), separators=(",", ":"))
+    """GeoJSON text small enough for one database document (coordinates rounded to ~1 m)."""
+    def dump(g):
+        m = mapping(g)
+        return json.dumps({"type": m["type"], "coordinates": _round_coords(m["coordinates"])}, separators=(",", ":"))
+
+    text = dump(geom)
+    tol = SIMPLIFY_DEG * 2
     while len(text) > MAX_GEOMETRY_CHARS and tol < 0.2:
-        text = json.dumps(mapping(geom.simplify(tol, preserve_topology=True)), separators=(",", ":"))
+        g = _clean(geom.simplify(tol, preserve_topology=False))
+        if g is not None:
+            text = dump(g)
         tol *= 2
     return text
 
@@ -202,7 +221,7 @@ def parse_cap_polygons(text: str) -> List[Polygon]:
             except ValueError:
                 continue
         if len(pts) >= 4:
-            p = _clean(Polygon(pts))
+            p = _clean(Polygon(pts).simplify(SIMPLIFY_DEG, preserve_topology=False))
             if p is not None:
                 polys.append(p)
     return polys
@@ -330,7 +349,7 @@ async def fetch_sachet(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
         if guid and link and f"sachet:{guid}" not in INDEX.areas:
             items.append((guid, link, (it.findtext("category") or "").strip()))
 
-    sem = asyncio.Semaphore(4)
+    sem = asyncio.Semaphore(2)  # small server: two alerts at a time
     out: List[Dict[str, Any]] = []
 
     async def one(guid: str, link: str, category: str):
@@ -343,26 +362,34 @@ async def fetch_sachet(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
             hazards = sachet_hazards(f"{cap['event']} {cap['headline']}")
             if not hazards:
                 return  # fog, cold wave, heat, air quality...: not a damage event
-            polys = parse_cap_polygons("".join(f"<polygon>{p}</polygon>" for p in cap["cap_polygons"]))
-            if not polys and cap["polygon_url"]:
+            text = "".join(f"<polygon>{p}</polygon>" for p in cap["cap_polygons"])
+            if not cap["cap_polygons"] and cap["polygon_url"]:
                 try:
-                    polys = parse_cap_polygons((await client.get(cap["polygon_url"])).text)
+                    text = (await client.get(cap["polygon_url"])).text
                 except Exception as e:
                     log.info("SACHET polygons for %s unreadable: %s", guid, e)
-            if not polys:
-                return
+                    return
             start = _parse_time(cap["onset"]) or _parse_time(cap["sent"])
-            rec = _record(
-                f"sachet:{guid}", "SACHET", hazards,
-                f"{cap['event'] or category} — {cap['area_desc'] or cap['sender']}", "warning",
-                unary_union(polys), start, _parse_time(cap["expires"]),
-                severity=cap["severity"], sender=cap["sender"], headline=cap["headline"][:500],
-                url=link,
-            )
+
+            def build():
+                polys = parse_cap_polygons(text)
+                if not polys:
+                    return None
+                return _record(
+                    f"sachet:{guid}", "SACHET", hazards,
+                    f"{cap['event'] or category} — {cap['area_desc'] or cap['sender']}", "warning",
+                    unary_union(polys), start, _parse_time(cap["expires"]),
+                    severity=cap["severity"], sender=cap["sender"], headline=cap["headline"][:500],
+                    url=link,
+                )
+
+            # shapes can be ~1 MB of points: build them off the event loop so the site stays responsive
+            rec = await asyncio.to_thread(build)
             if rec:
                 out.append(rec)
 
-    await asyncio.gather(*(one(*i) for i in items[:120]))
+    # newest first; the rest are picked up by the next refresh (every 30 minutes)
+    await asyncio.gather(*(one(*i) for i in items[:SACHET_PER_RUN]))
     return out
 
 
@@ -403,12 +430,14 @@ async def fetch_gdacs(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
                 kind = "estimated"
         if not polys:
             continue
-        rec = _record(
-            f"gdacs:{p.get('eventtype')}:{p.get('eventid')}", "GDACS", [hazard],
-            p.get("name") or p.get("description") or f"{hazard} event", kind,
-            unary_union(polys), _parse_time(p.get("fromdate")), _parse_time(p.get("todate")),
-            severity=p.get("alertlevel"), url=(p.get("url") or {}).get("report"),
-            detail=((p.get("severitydata") or {}).get("severitytext") or "")[:200],
+        rec = await asyncio.to_thread(
+            lambda: _record(
+                f"gdacs:{p.get('eventtype')}:{p.get('eventid')}", "GDACS", [hazard],
+                p.get("name") or p.get("description") or f"{hazard} event", kind,
+                unary_union(polys), _parse_time(p.get("fromdate")), _parse_time(p.get("todate")),
+                severity=p.get("alertlevel"), url=(p.get("url") or {}).get("report"),
+                detail=((p.get("severitydata") or {}).get("severitytext") or "")[:200],
+            )
         )
         if rec:
             out.append(rec)
@@ -464,11 +493,11 @@ async def fetch_firms(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
     out = []
     for day, polys in by_day.items():
         start = _parse_time(f"{day}T00:00:00+00:00")
-        rec = _record(
+        rec = await asyncio.to_thread(lambda: _record(
             f"firms:{day}", "NASA FIRMS", ["fire"], f"Satellite fire hotspots on {day} ({len(polys)})", "observed",
             unary_union(polys), start, (start or _now()) + timedelta(days=1), hotspots=len(polys),
             url="https://firms.modaps.eosdis.nasa.gov/map/",
-        )
+        ))
         if rec:
             out.append(rec)
     return out
@@ -490,18 +519,24 @@ async def refresh(force: bool = False) -> Dict[str, Any]:
         if not force and last and _now() - last < timedelta(minutes=config.DISASTER_REFRESH_MINUTES):
             return status
         sources = status.get("sources", {})
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
-            results = await asyncio.gather(*(fn(client) for fn in FEEDS.values()), return_exceptions=True)
-        for name, res in zip(FEEDS.keys(), results):
+        started = _now()
+        db.set_meta(_STATUS_KEY, {**status, "running_since": _iso(started), "sources": sources})
+
+        async def run_feed(name, fn, client):
             src = sources.setdefault(name, {})
             src["last_try"] = _iso(_now())
-            if isinstance(res, Exception):
-                src["last_error"] = f"{type(res).__name__}: {res}"[:300]
-                log.warning("Disaster feed %s failed: %s", name, res)
-                continue
+            try:
+                res = await asyncio.wait_for(fn(client), timeout=FEED_TIMEOUT_S)
+            except Exception as e:
+                src["last_error"] = f"{type(e).__name__}: {e}"[:300]
+                log.warning("Disaster feed %s failed: %s", name, e)
+                return
             for rec in res:
-                INDEX.put(rec)
+                await asyncio.to_thread(INDEX.put, rec)  # database write: keep it off the event loop
             src.update({"last_ok": _iso(_now()), "last_error": None, "new_or_updated": len(res)})
+
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
+            await asyncio.gather(*(run_feed(n, f, client) for n, f in FEEDS.items()))
         # forget old areas
         cutoff = _now() - timedelta(days=KEEP_DAYS)
         for area_id, rec in list(INDEX.areas.items()):
@@ -510,8 +545,9 @@ async def refresh(force: bool = False) -> Dict[str, Any]:
         for name in FEEDS:
             sources.setdefault(name, {})["active_areas"] = sum(1 for r in INDEX.areas.values() if r["source"] == name)
         sources.setdefault("Copernicus GFM", {})["note"] = "read live at each photo's location (no stored shapes)"
-        status = {"last_run": _iso(_now()), "sources": sources, "total_areas": len(INDEX.areas)}
-        db.set_meta(_STATUS_KEY, status)
+        status = {"last_run": _iso(_now()), "took_seconds": round((_now() - started).total_seconds(), 1),
+                  "sources": sources, "total_areas": len(INDEX.areas)}
+        await asyncio.to_thread(db.set_meta, _STATUS_KEY, status)
         return status
 
 
@@ -520,7 +556,7 @@ _bg_task: Optional[asyncio.Task] = None
 
 async def ensure_fresh(wait_if_empty: bool = True) -> None:
     """Starts a background refresh when the data is older than the refresh interval. On a cold start
-    with nothing stored yet, waits (up to 40 s) so the first check has data."""
+    with nothing stored yet, waits (up to 12 s) so the first check has data."""
     global _bg_task
     INDEX.load()
     last = _parse_time(_status().get("last_run"))
@@ -531,7 +567,7 @@ async def ensure_fresh(wait_if_empty: bool = True) -> None:
         _bg_task = asyncio.create_task(refresh())
     if wait_if_empty and not INDEX.areas:
         try:
-            await asyncio.wait_for(asyncio.shield(_bg_task), timeout=40)
+            await asyncio.wait_for(asyncio.shield(_bg_task), timeout=12)
         except Exception:
             pass
 
@@ -781,7 +817,7 @@ def areas_geojson(days: int = 14, hazard: Optional[str] = None) -> Dict[str, Any
     return {"type": "FeatureCollection", "features": features, "updated_at": _status().get("last_run")}
 
 
-async def gfm_scenes(days: int = 7, limit: int = 40) -> List[Dict[str, Any]]:
+async def gfm_scenes(days: int = 7, limit: int = 15) -> List[Dict[str, Any]]:
     """Recent satellite flood maps over India that found flooding, for the officer's map layer."""
     w, s, e, n = INDIA_BBOX
     params = {"bbox": f"{w},{s},{e},{n}", "datetime": f"{_iso(_now() - timedelta(days=days))}/{_iso(_now())}", "limit": 100}
@@ -804,6 +840,5 @@ async def gfm_scenes(days: int = 7, limit: int = 40) -> List[Dict[str, Any]]:
             "flooded_pixels": f["properties"].get("flooded_pixels"),
             "bbox": f.get("bbox"),
             "tilejson": (assets.get("tilejson") or {}).get("href"),
-            "preview": (assets.get("thumbnail") or {}).get("href"),
         })
     return out
