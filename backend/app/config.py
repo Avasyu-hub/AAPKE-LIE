@@ -28,6 +28,11 @@ TEMPLATES_DIR = BASE_DIR / "templates"
 FONTS_DIR = BASE_DIR / "fonts"
 COPERNICUS_DIR = BASE_DIR / "data" / "copernicus"
 
+# Live disaster areas (disaster_areas.py). SACHET, GDACS, USGS and Copernicus GFM need no key.
+# NASA FIRMS (fire hotspots) needs a free map key: https://firms.modaps.eosdis.nasa.gov/api/map_key/
+FIRMS_MAP_KEY = os.getenv("FIRMS_MAP_KEY", "")
+DISASTER_REFRESH_MINUTES = int(os.getenv("DISASTER_REFRESH_MINUTES", "30"))
+
 PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", os.getenv("PROJECT_ID", "trusty-obelisk-515402-p3"))
 PROJECT_NUMBER = os.getenv("PROJECT_NUMBER", "881624105738")
 PROJECT_NAME = "aapke liye"

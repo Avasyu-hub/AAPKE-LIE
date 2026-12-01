@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
-from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch, capture_proof
+from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch, capture_proof, disaster_areas
 from ..db import db
 from ..schemas import ClaimCreate, ClaimFieldsUpdate, ClaimText, HouseholdLink
 
@@ -342,6 +342,9 @@ async def submit_claim(
     claim["history"].append({"status": "Submitted", "note": "Claim submitted with digital declaration", "at": now_iso})
 
     _recalculate_claim(claim)
+
+    # Is each photo's location inside a live disaster area (SACHET, GDACS, USGS, FIRMS, satellite)?
+    await disaster_areas.safe_check_claim(claim)
 
     # Generate official PDF
     try:

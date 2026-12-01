@@ -1,5 +1,6 @@
 import OfficerDocuments from '../components/OfficerDocuments';
 import { PhotoCaptureInfo } from '../components/PhotoCaptureInfo';
+import { AreaCheckBadge } from '../components/AreaCheckBadge';
 // src/pages/Official.tsx
 import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
@@ -236,13 +237,13 @@ export const Official: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Layers size={20} style={{ color: 'var(--primary)' }} />
                 <h3 style={{ margin: 0, fontSize: '1.2rem', color: 'var(--text)' }}>
-                  {t('official.heatmapTitle', 'District Flood Inundation Heatmap')}
+                  {DEMO_MODE ? t('official.heatmapTitle', 'District Flood Inundation Heatmap') : t('official.liveMapTitle', 'Live disaster areas & claims')}
                 </h3>
               </div>
               <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                 {DEMO_MODE
                   ? t('official.heatmapSub', 'OpenStreetMap · Paschim Medinipur')
-                  : t('official.heatmapLive', 'Live · OpenStreetMap + Copernicus EMS flood map')}
+                  : t('official.heatmapLiveSources', 'Live · SACHET · GDACS · USGS · NASA FIRMS · Copernicus')}
               </span>
             </div>
 
@@ -509,6 +510,11 @@ export const Official: React.FC = () => {
                 <h2 style={{ fontSize: '1.75rem', margin: '4px 0 0 0', color: 'var(--primary)' }}>
                   {selectedClaim.fields.name} — {selectedClaim.id}
                 </h2>
+                {selectedClaim.area_check && (
+                  <div style={{ marginTop: '8px' }}>
+                    <AreaCheckBadge check={selectedClaim.area_check} detail={false} />
+                  </div>
+                )}
                 <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: '4px' }}>
                   {t('official.mobile', { phone: selectedClaim.fields.phone, defaultValue: `Mobile: ${selectedClaim.fields.phone}` })} ·{' '}
                   {t('official.villageLabel', {
@@ -582,6 +588,7 @@ export const Official: React.FC = () => {
                       </span>
                     </div>
                     <PhotoCaptureInfo photo={photo} officer />
+                    <AreaCheckBadge check={photo.area_check} />
 
                     <div style={{ fontSize: '0.92rem', color: 'var(--text)', lineHeight: 1.55 }}>
                       <strong>{t('official.geminiScore', 'AI damage score:')}</strong>{' '}

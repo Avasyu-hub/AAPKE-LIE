@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import ai_service, capture_proof, digilocker, doc_fetch, id_gen, image_storage, mesh_crypto, vision_service
+from .. import ai_service, capture_proof, digilocker, disaster_areas, doc_fetch, id_gen, image_storage, mesh_crypto, vision_service
 from ..db import db
 from .claims import _recalculate_claim
 
@@ -237,6 +237,7 @@ async def _ingest_v2(envelope: Dict[str, Any], base: str) -> Dict[str, Any]:
         claim["submitted_at"] = now_iso
         claim["history"].append({"status": "Submitted", "note": "Delivered via phone-to-phone relay", "at": now_iso})
 
+    await disaster_areas.safe_check_claim(claim, timeout=15)  # the relay phone is waiting
     db.save_claim(claim_id, claim)
     db.save_mesh_envelope(claim_id, _header_only(envelope))
     receipt = _receipt_for(claim_id)

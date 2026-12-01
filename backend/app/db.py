@@ -70,6 +70,8 @@ class FirestoreDatabase:
         self._memory_envelopes: Dict[str, Dict[str, Any]] = {}
         self._memory_receipts: Dict[str, Dict[str, Any]] = {}
         self._memory_audit: List[Dict[str, Any]] = []
+        self._memory_areas: Dict[str, Dict[str, Any]] = {}
+        self._memory_meta: Dict[str, Dict[str, Any]] = {}
 
     def get_client(self) -> Optional[firestore.Client]:
         if self._client is not None:
@@ -174,6 +176,56 @@ class FirestoreDatabase:
             return None
         hh.update(updates)
         return self.save_household(household_id, hh)
+
+    # ---------------- Live disaster areas (see disaster_areas.py) ----------------
+    # One document per affected area from a live feed. The shape is kept as a GeoJSON string because
+    # Firestore cannot store nested coordinate arrays.
+    def save_disaster_area(self, area_id: str, data: Dict[str, Any]):
+        client = self.get_client()
+        if client:
+            try:
+                client.collection("disaster_areas").document(area_id.replace("/", "_")).set(data)
+            except Exception as e:
+                log.error("Firestore save_disaster_area failed: %s", e)
+        self._memory_areas[area_id] = data
+
+    def delete_disaster_area(self, area_id: str):
+        client = self.get_client()
+        if client:
+            try:
+                client.collection("disaster_areas").document(area_id.replace("/", "_")).delete()
+            except Exception as e:
+                log.error("Firestore delete_disaster_area failed: %s", e)
+        self._memory_areas.pop(area_id, None)
+
+    def list_disaster_areas(self) -> List[Dict[str, Any]]:
+        client = self.get_client()
+        if client:
+            try:
+                return [d.to_dict() for d in client.collection("disaster_areas").stream()]
+            except Exception as e:
+                log.error("Firestore list_disaster_areas failed: %s", e)
+        return list(self._memory_areas.values())
+
+    def get_meta(self, key: str) -> Dict[str, Any]:
+        client = self.get_client()
+        if client:
+            try:
+                doc = client.collection("meta").document(key).get()
+                if doc.exists:
+                    return doc.to_dict() or {}
+            except Exception as e:
+                log.error("Firestore get_meta failed: %s", e)
+        return dict(self._memory_meta.get(key, {}))
+
+    def set_meta(self, key: str, data: Dict[str, Any]):
+        client = self.get_client()
+        if client:
+            try:
+                client.collection("meta").document(key).set(data)
+            except Exception as e:
+                log.error("Firestore set_meta failed: %s", e)
+        self._memory_meta[key] = dict(data)
 
     # ---------------- Mesh Envelopes & Receipts ----------------
     def save_mesh_envelope(self, claim_id: str, envelope: Dict[str, Any]):

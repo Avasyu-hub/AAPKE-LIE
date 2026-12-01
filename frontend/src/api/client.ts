@@ -215,6 +215,7 @@ function toPhoto(p: any): PhotoOut {
     duplicate_of_claim_id: p.duplicate_of_claim_id,
     accuracy_m: p.accuracy_m ?? p.capture?.accuracy_m ?? null,
     capture: p.capture || null,
+    area_check: p.area_check || null,
     verification: {
       ...v,
       status: v.status === 'complete' ? 'complete' : 'pending',
@@ -478,6 +479,25 @@ export async function sendText(claimId: string, text: string): Promise<ClaimOut>
 export async function retryAudio(claimId: string): Promise<ClaimOut> {
   if (DEMO_MODE) return mock.retryAudio(claimId);
   return toClaim(await request<any>(`/claims/${claimId}/audio/retry`, { method: 'POST', claimId }));
+}
+
+/** Live disaster areas (public): GeoJSON from SACHET, GDACS, USGS and NASA FIRMS. */
+export async function getDisasterAreas(days = 14): Promise<any> {
+  return request<any>(`/disasters/areas.geojson?days=${days}`);
+}
+
+/** Recent Copernicus satellite flood maps over India that found water (map overlay). */
+export async function getFloodScenes(): Promise<any[]> {
+  try {
+    return (await request<any>('/disasters/flood-scenes')).scenes || [];
+  } catch {
+    return [];
+  }
+}
+
+/** When each live feed was last read. */
+export async function getDisasterStatus(): Promise<any> {
+  return request<any>('/disasters/status');
 }
 
 /** One-time code for the next in-app photo (proves the photo was taken after this moment). */

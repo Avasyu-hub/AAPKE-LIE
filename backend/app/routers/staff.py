@@ -1,6 +1,7 @@
 """
 Officials Dashboard & GIS Mapping Router for Aapke Liye
 """
+import asyncio
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -12,7 +13,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from .. import config, digilocker, doc_fetch
+from .. import config, digilocker, disaster_areas, doc_fetch
 from ..db import db
 from .status import _verify_staff
 
@@ -49,6 +50,12 @@ async def list_staff_claims(
         }
         results.append(c_copy)
 
+    # Live disaster-area check: claims not checked yet, or still waiting for a live map, are checked
+    # again in the background (a few at a time) so the list stays fast.
+    stale = [c for c in results if c.get("photos") and (c.get("area_check") or {}).get("status") != "inside"][:10]
+    if stale:
+        asyncio.create_task(_recheck_areas([c["id"] for c in stale]))
+
     # Vulnerable households first
     results.sort(key=lambda x: not x.get("vulnerability_flags", {}).get("is_vulnerable", False))
     db.log_audit(None, "staff_claims_listed", actor=f"staff:{staff_name}", count=len(results))
@@ -61,8 +68,17 @@ async def get_staff_claim(claim_id: str, x_staff_key: Optional[str] = Header(Non
     claim = db.get_claim(claim_id)
     if not claim:
         raise HTTPException(404, "Claim not found")
+    if await disaster_areas.safe_check_claim(claim, timeout=20):
+        db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "staff_claim_viewed", actor=f"staff:{staff_name}")
     return claim
+
+
+async def _recheck_areas(claim_ids: List[str]):
+    for cid in claim_ids:
+        claim = db.get_claim(cid)
+        if claim and await disaster_areas.safe_check_claim(claim, timeout=20):
+            db.save_claim(cid, claim)
 
 
 @router.get("/claims/{claim_id}/documents/{doc_id}/file")
@@ -159,6 +175,8 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
             # used by the map strip
             "claims": total_claims,
             "photos": sum(len(c.get("photos", [])) for c in all_claims),
+            "claims_inside_area": sum(1 for c in all_claims if (c.get("area_check") or {}).get("status") == "inside"),
+            "claims_outside_area": sum(1 for c in all_claims if (c.get("area_check") or {}).get("status") == "outside"),
             "by_severity": {
                 "severe": len([c for c in all_claims if any(
                     (p.get("verification") or {}).get("damage_level") in ("severe", "total") for p in c.get("photos", [])
@@ -212,6 +230,8 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
                     "vulnerable": len(fields.get("vulnerability", [])) > 0,
                     "location": location,
                     "damage_score": _DAMAGE_SCORE.get(ver.get("damage_level") or "", 0),
+                    "area_status": (c.get("area_check") or {}).get("status"),
+                    "area_match": ((c.get("area_check") or {}).get("matches") or [{}])[0].get("title"),
                 },
             })
         return {"type": "FeatureCollection", "features": features, "no_location_count": no_location}
@@ -234,19 +254,10 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
             })
         return {"type": "FeatureCollection", "features": features}
 
-    elif view == "flood-extent.geojson":
-        # Load Copernicus satellite flood polygon GeoJSON
-        copernicus_files = [
-            config.COPERNICUS_DIR / "EMSR357_puri_flood_2019.geojson",
-            config.COPERNICUS_DIR / "DEMO_synthetic_flood_extent.geojson",
-        ]
-        for f in copernicus_files:
-            if f.exists():
-                try:
-                    return json.loads(f.read_text(encoding="utf-8"))
-                except Exception as e:
-                    log.warning("Could not load flood geojson %s: %s", f, e)
-        return {"type": "FeatureCollection", "features": []}
+    elif view in ("flood-extent.geojson", "disaster-areas.geojson"):
+        # Live affected areas from SACHET, GDACS, USGS and NASA FIRMS (no fixed or demo maps).
+        await disaster_areas.ensure_fresh()
+        return disaster_areas.areas_geojson(days=14)
 
     elif view == "fraud-flags":
         flags = []
@@ -278,6 +289,16 @@ async def get_staff_dashboard(view: str, x_staff_key: Optional[str] = Header(Non
                     "phone": phone[:4] + "******",
                     "claim_ids": cids,
                     "description": f"Phone number used across {len(cids)} separate claims",
+                })
+
+        for c in all_claims:
+            area = c.get("area_check") or {}
+            if area.get("status") == "outside":
+                flags.append({
+                    "type": "outside_disaster_area",
+                    "severity": "medium",
+                    "claim_id": c.get("id"),
+                    "description": "Photo location is outside every live disaster area for this disaster type",
                 })
 
         return {"total_flags": len(flags), "flags": flags}

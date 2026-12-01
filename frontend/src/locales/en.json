@@ -326,7 +326,15 @@
     "approxLocation": "approximate: no GPS in photos, shown at state centre",
     "exactLocation": "exact GPS",
     "noLocationCount": "{{count}} claim(s) have no location and are not on the map.",
-    "gpsLegend": "Solid dot = exact GPS from the photo. Hollow dashed dot = approximate (state centre)."
+    "gpsLegend": "Solid dot = exact GPS from the photo. Hollow dashed dot = approximate (state centre).",
+    "liveMapTitle": "Live disaster areas & claims",
+    "heatmapLiveSources": "Live · SACHET · GDACS · USGS · NASA FIRMS · Copernicus",
+    "layerAlerts": "Live disaster areas",
+    "layerSatellite": "Satellite flood maps",
+    "layerClaims": "Claims",
+    "mapLegendLive": "Dot colour = damage (🔴 ≥ 70 · 🟡 40–69 · 🟢 below 40). Ring = live area check (green inside · amber near · red outside). Shaded shapes = live disaster areas: dashed = official alert, solid = seen by satellite, dotted = estimated. Click a shape for its source, a dot to open the claim.",
+    "liveAreasCount": "{{count}} live disaster areas (last 14 days): {{sources}}. Feeds read {{when}}.",
+    "noLiveAreas": "No live disaster areas in India in the last 14 days (feeds are read every 30 minutes)."
   },
   "offline": {
     "onlineSync": "Connected back online. Offline recordings and photos have been synced.",
@@ -585,5 +593,14 @@
     "openMap": "Open location on map",
     "timeSatellite": "time from GPS satellites",
     "phoneClock": "The phone's clock said {{time}}"
+  },
+  "area": {
+    "inside": "Inside live disaster area",
+    "near": "Near a live disaster area ({{km}} km)",
+    "outside": "Outside every live disaster area: please review",
+    "pending": "Waiting for a live map (checked again automatically)",
+    "noData": "No live map covers this kind of event",
+    "source": "Source",
+    "checked": "Checked {{when}}"
   }
 }

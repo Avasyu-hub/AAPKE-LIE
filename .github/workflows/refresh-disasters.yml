@@ -1,0 +1,22 @@
+# Reads the live disaster feeds (SACHET, GDACS, USGS, NASA FIRMS) every 30 minutes by calling the
+# server, so the officers' live map and the photo-location checks stay current even when nobody is
+# using the app. The server never reads the feeds more often than every 30 minutes, whatever calls it.
+# Side effect: this also keeps the free Render server awake (it would otherwise sleep after 15 min).
+name: Refresh live disaster areas
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the server to read the live feeds
+        env:
+          SERVER: ${{ vars.APP_SERVER_URL || 'https://aapke-liye.onrender.com' }}
+        run: |
+          curl -sS --max-time 120 --retry 2 --retry-delay 20 "$SERVER/disasters/refresh" -o out.json -w "HTTP %{http_code}\n"
+          head -c 1500 out.json; echo

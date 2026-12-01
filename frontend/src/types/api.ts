@@ -90,6 +90,27 @@ export interface PhotoOut {
   duplicate_of_claim_id?: string | null; // officials only
   accuracy_m?: number | null;
   capture?: PhotoCapture | null;
+  area_check?: AreaCheck | null;
+}
+
+/** Is the photo's location inside a live disaster area (SACHET, GDACS, USGS, NASA FIRMS, Copernicus)? */
+export interface AreaMatch {
+  source: string;
+  title: string;
+  kind: 'warning' | 'observed' | 'estimated';
+  kind_text?: string;
+  hazards: string[];
+  start?: string | null;
+  end?: string | null;
+  distance_km: number;
+  url?: string | null;
+}
+export interface AreaCheck {
+  status: 'inside' | 'near' | 'outside' | 'pending' | 'no_live_data';
+  matches: AreaMatch[];
+  checked_at: string;
+  photos_checked?: number;
+  photos_inside?: number;
 }
 
 /** Where and when the photo was taken, as proven by the in-app camera's signed proof. */
@@ -204,6 +225,7 @@ export interface ClaimOut {
   }>;
   status: 'Draft' | 'Submitted' | 'Verified' | 'Approved' | 'Paid' | 'Rejected';
   pdf_url?: string | null;
+  area_check?: AreaCheck | null;
   photos: PhotoOut[];
   recordings: RecordingOut[];
   history: StatusEventOut[];
