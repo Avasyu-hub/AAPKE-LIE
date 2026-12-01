@@ -410,7 +410,8 @@
     "giveConsent": "I Consent (Demo Import)",
     "digiLockerDenied": "DigiLocker consent was cancelled.",
     "state": "State",
-    "nfsaCardLabel": "NFSA State Department of Food & Supplies Card"
+    "nfsaCardLabel": "NFSA State Department of Food & Supplies Card",
+    "baselineCameraTitle": "Take a photo of your property"
   },
   "mesh": {
     "badge": "Phone-to-Phone Emergency Mesh",
@@ -602,5 +603,103 @@
     "noData": "No live map covers this kind of event",
     "source": "Source",
     "checked": "Checked {{when}}"
+  },
+  "trust": {
+    "pending": "Automatic checks are running for this claim. Reopen it in a minute.",
+    "scoreLabel": "Trust score {{score}} out of 100",
+    "band": {
+      "high": "Fast-track: evidence agrees",
+      "medium": "Officer review",
+      "low": "Field visit before approval"
+    },
+    "checksDone": "{{n}} automatic checks done",
+    "advice": "The score is advice: you decide.",
+    "recheck": "Check again",
+    "rechecking": "Checking again: satellite, documents and photos. Reopen the claim in a minute.",
+    "reasons": "Why this score",
+    "notChecked": "{{n}} checks not available for this claim",
+    "satellite": "Satellite before / after at the photo spot",
+    "before": "Before",
+    "after": "After",
+    "vegetation": "Vegetation (NDVI)",
+    "water": "Water (MNDWI)",
+    "burn": "Burn ratio (NBR)",
+    "satelliteNote": "Free Sentinel images (10 m): they show whether this spot changed, not one house. Source: Copernicus Sentinel-2 / GFM.",
+    "ownership": "Ownership / residence from documents",
+    "sandbox": "sandbox sample documents",
+    "plot": "Plot {{plot}} · Khatian/Khata {{khata}} · {{village}}",
+    "landPortal": "Check on the state land portal",
+    "duplicates": "Overlaps with other claims",
+    "attestations": "Confirmations from neighbours / panchayat",
+    "noAttestations": "None yet. The family can share a confirmation link from their Track page.",
+    "livesThere": "lives there",
+    "intactBefore": "was intact before",
+    "damagedByDisaster": "damaged by the disaster",
+    "fieldVisit": "Field visit",
+    "fv": {
+      "confirmed": "Confirmed on the spot",
+      "partly": "Partly confirmed",
+      "not_confirmed": "Not confirmed on the spot"
+    },
+    "fieldNote": "What you saw on the spot (optional)",
+    "fvConfirm": "Damage confirmed",
+    "fvPartly": "Partly",
+    "fvNo": "Not as claimed",
+    "chip": "Trust {{score}}"
+  },
+  "evidence": {
+    "before": "BEFORE",
+    "after": "AFTER",
+    "inApp": "app camera",
+    "beforeAlt": "Family photo of the property before the disaster",
+    "afterAlt": "Damage photo",
+    "genuine": "Picture looks genuine",
+    "suspicious": "Suspicious: {{what}}",
+    "fits": "Damage fits the disaster",
+    "notFits": "Damage does not fit the disaster",
+    "deliberate": "Signs of deliberate damage",
+    "noDeliberate": "No signs of deliberate damage",
+    "aiUnavailable": "AI photo check not available: please assess the photo yourself",
+    "beforeAfter": "Before vs after:",
+    "differentProperty": "NOT the same property as the before photo.",
+    "alreadyDamaged": "The damage was already there in the before photo.",
+    "newDamage": "new damage",
+    "sameSpot": "taken at the same spot ({{m}} m apart)",
+    "farSpot": "taken {{m}} m from the before photo",
+    "lateBaseline": "the before photo was taken after the disaster, so it does not count",
+    "notDone": "Comparison not done"
+  },
+  "confirm": {
+    "thanks": "Thank you",
+    "thanksBody": "Your confirmation was added to the claim. The relief officer will see it.",
+    "title": "Confirm a neighbour’s relief claim",
+    "disaster": "Disaster: {{type}}",
+    "honest": "Only confirm what you know yourself. A false statement can be checked by the officer.",
+    "name": "Your name",
+    "phone": "Your mobile number",
+    "role": "Who are you?",
+    "roles": {
+      "neighbour": "Neighbour",
+      "panchayat_member": "Panchayat member",
+      "ward_member": "Ward member",
+      "volunteer": "Relief volunteer",
+      "relative": "Relative",
+      "other": "Other"
+    },
+    "relation": "How do you know the family? (optional)",
+    "iConfirm": "I confirm that:",
+    "knows": "I know this family personally",
+    "lives": "They live in this house / farm this land",
+    "intact": "Their house / land was fine before the disaster",
+    "damaged": "It was damaged by this disaster",
+    "note": "Anything the officer should know (optional)",
+    "send": "Send confirmation"
+  },
+  "attest": {
+    "shareText": "Please confirm my disaster relief claim on Aapke Liye (takes 1 minute): {{url}}",
+    "copied": "Link copied. Send it to a neighbour or panchayat member.",
+    "title": "Ask a neighbour or panchayat member to confirm",
+    "body": "They open a link on their own phone and confirm your house was fine before and damaged by the disaster. This helps the officer approve faster.",
+    "share": "Share confirmation link"
   }
 }

@@ -481,6 +481,64 @@ export async function retryAudio(claimId: string): Promise<ClaimOut> {
   return toClaim(await request<any>(`/claims/${claimId}/audio/retry`, { method: 'POST', claimId }));
 }
 
+/** One-time code for the family's "before" photo (proves it was taken after this moment). */
+export async function getHouseholdPhotoNonce(householdId: string): Promise<string | null> {
+  if (DEMO_MODE || !navigator.onLine) return null;
+  const token = householdTokenFor(householdId);
+  if (!token) return null;
+  try {
+    return (await request<{ nonce: string }>(`/households/${householdId}/photo-nonce`, { householdToken: token })).nonce || null;
+  } catch {
+    return null;
+  }
+}
+
+/** A link the family shares with a neighbour / panchayat member to confirm the claim. */
+export async function getAttestLink(claimId: string): Promise<{ url: string; expires_at: number; attestations: number }> {
+  if (DEMO_MODE) return { url: `${location.origin}/confirm/demo`, expires_at: Date.now() / 1000 + 30 * 86400, attestations: 0 };
+  return request(`/claims/${claimId}/attest-link`, { method: 'POST', claimId });
+}
+
+export interface AttestSummary {
+  claim_id: string;
+  name?: string;
+  village?: string;
+  district?: string;
+  disaster_type?: string;
+  submitted_at?: string;
+  losses?: string[];
+  confirmations: number;
+}
+
+export async function getAttestSummary(token: string): Promise<AttestSummary> {
+  if (DEMO_MODE) return { claim_id: 'AL-DEMO', name: 'Rina Das', village: 'Ghatal', district: 'Paschim Medinipur', disaster_type: 'flood', confirmations: 0 };
+  return request(`/attest/${encodeURIComponent(token)}`);
+}
+
+export async function sendAttestation(token: string, body: Record<string, any>): Promise<{ ok: boolean; confirmations: number }> {
+  if (DEMO_MODE) return { ok: true, confirmations: 1 };
+  return request(`/attest/${encodeURIComponent(token)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Officer: record what they found on the spot. */
+export async function recordFieldVisit(claimId: string, result: 'confirmed' | 'partly' | 'not_confirmed', note?: string): Promise<ClaimOut> {
+  return toClaim(await request<any>(`/staff/claims/${claimId}/field-visit`, {
+    method: 'POST',
+    body: JSON.stringify({ result, note }),
+    headers: { 'Content-Type': 'application/json' },
+    staff: true,
+  }));
+}
+
+/** Officer: run every automatic check again now. */
+export async function recheckClaim(claimId: string): Promise<void> {
+  await request(`/staff/claims/${claimId}/recheck`, { method: 'POST', staff: true });
+}
+
 /** Live disaster areas (public): GeoJSON from SACHET, GDACS, USGS and NASA FIRMS. */
 export async function getDisasterAreas(days = 14): Promise<any> {
   return request<any>(`/disasters/areas.geojson?days=${days}`);
@@ -918,7 +976,12 @@ export async function getHousehold(id: string): Promise<Household | null> {
   return local;
 }
 
-export async function uploadVaultDocument(householdId: string, file: File, docType: string): Promise<VaultDocument> {
+export async function uploadVaultDocument(
+  householdId: string,
+  file: File,
+  docType: string,
+  capture?: CaptureMeta
+): Promise<VaultDocument> {
   if (DEMO_MODE) {
     const doc: VaultDocument = {
       id: `doc_${Date.now()}`,
@@ -944,6 +1007,11 @@ export async function uploadVaultDocument(householdId: string, file: File, docTy
   const form = new FormData();
   form.append('file', file);
   form.append('doc_type', docType);
+  if (capture) {
+    // the "before" photo is taken with the app camera: signed GPS + time
+    form.append('capture_proof', capture.proof);
+    form.append('capture_sig', capture.sig);
+  }
   const created = await request<any>(`/households/${householdId}/documents`, {
     method: 'POST',
     body: form,

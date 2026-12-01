@@ -13,7 +13,7 @@ import logging
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
-from .. import config, digilocker, doc_fetch, id_gen, image_storage
+from .. import config, digilocker, doc_fetch, id_gen, image_storage, capture_proof
 from ..db import db
 
 log = logging.getLogger(__name__)
@@ -66,16 +66,38 @@ async def list_household_documents(household_id: str, x_household_token: Optiona
     return hh.get("documents", [])
 
 
+@router.get("/households/{household_id}/photo-nonce")
+def household_photo_nonce(household_id: str, x_household_token: Optional[str] = Header(None)):
+    """One-time code for the family's "before" photo, taken with the in-app camera."""
+    _get_household_with_auth(household_id, x_household_token)
+    return capture_proof.issue_nonce(household_id)
+
+
 @router.post("/households/{household_id}/documents", status_code=201)
 async def upload_document(
     household_id: str,
     doc_type: str = Form(...),
     file: UploadFile = File(...),
+    capture_proof_json: Optional[str] = Form(None, alias="capture_proof"),
+    capture_sig: Optional[str] = Form(None),
     x_household_token: Optional[str] = Header(None),
 ):
     hh = _get_household_with_auth(household_id, x_household_token)
     file_bytes = await file.read()
     content_type = file.content_type or "application/octet-stream"
+
+    # The "before" photo of the property must be taken live with the app camera (like damage photos):
+    # its GPS and time are what later prove the damage photo shows the same place, and that it was fine
+    # before. A gallery or downloaded picture is refused.
+    capture = None
+    if doc_type == "baseline_photo":
+        earlier = [{"lat": (d.get("capture") or {}).get("lat"), "lon": (d.get("capture") or {}).get("lon"),
+                    "capture": d.get("capture")} for d in hh.get("documents", []) if d.get("doc_type") == "baseline_photo"]
+        try:
+            capture = capture_proof.check(file_bytes, capture_proof_json, capture_sig,
+                                          {"id": household_id, "photos": [e for e in earlier if e["capture"]]})
+        except capture_proof.ProofError as e:
+            raise HTTPException(422, str(e))
 
     url, path = await image_storage.storage_service.save_image(
         file_bytes, file.filename or "doc.jpg", content_type, folder="vault"
@@ -91,6 +113,9 @@ async def upload_document(
         "file_url": url,
         "path": path,
     }
+    if capture:
+        doc_entry["capture"] = capture
+        doc_entry["source"] = "app_camera"
 
     hh["documents"].append(doc_entry)
     db.save_household(household_id, hh)

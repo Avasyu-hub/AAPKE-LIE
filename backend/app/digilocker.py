@@ -388,22 +388,52 @@ async def sim_authorize(response_type: str = "code", client_id: str = "", redire
     ):
         raise HTTPException(400, "invalid redirect_uri")
     wanted = clean_doc_types(docs.split(","))
-    allow = f"{redirect_uri}?{urlencode({'code': _sign({'k': 'code', 'c': code_challenge, 'r': redirect_uri, 'exp': time.time() + 300}), 'state': state})}"
     deny = f"{redirect_uri}?{urlencode({'error': 'access_denied', 'state': state})}"
+    esc = lambda v: str(v).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+    hidden = "".join(
+        f'<input type="hidden" name="{k}" value="{esc(v)}">'
+        for k, v in {"redirect_uri": redirect_uri, "state": state, "code_challenge": code_challenge}.items()
+    )
     return HTMLResponse(f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>DigiLocker (sandbox)</title>
 <style>body{{font-family:system-ui,sans-serif;background:#f1f5f9;margin:0;padding:24px;display:flex;justify-content:center}}
 .c{{background:#fff;max-width:440px;width:100%;border-radius:12px;padding:24px;box-shadow:0 4px 16px #0002}}
 .b{{background:#fef3c7;color:#92400e;padding:6px 10px;border-radius:6px;font-size:13px;font-weight:700}}
 h1{{font-size:20px;margin:16px 0 4px}}p,li{{color:#334155;line-height:1.5}}
-a{{display:block;text-align:center;padding:12px;border-radius:8px;font-weight:700;text-decoration:none;margin-top:10px}}
-.y{{background:#1d4ed8;color:#fff}}.n{{background:#e2e8f0;color:#0f172a}}</style></head><body><div class="c">
+label{{display:block;font-size:13px;font-weight:700;color:#334155;margin-top:8px}}
+input{{width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd5e1;border-radius:6px;font-size:15px}}
+button,a{{display:block;width:100%;text-align:center;padding:12px;border-radius:8px;font-weight:700;text-decoration:none;margin-top:10px;font-size:15px;border:0;cursor:pointer}}
+.y{{background:#1d4ed8;color:#fff}}.n{{background:#e2e8f0;color:#0f172a}}
+details{{margin-top:10px;background:#f8fafc;border-radius:8px;padding:8px 10px}}summary{{font-weight:700;cursor:pointer}}</style></head><body><div class="c">
 <span class="b">SANDBOX SIMULATOR - not the real DigiLocker</span>
 <h1>Share documents with Aapke Liye</h1>
 <p>Signed in as <b>Sandbox Citizen</b> (in the real DigiLocker you sign in with your Aadhaar-linked mobile and OTP).</p>
 <p><b>Aapke Liye</b> asks to read these documents for <b>disaster relief claims</b>:</p><ul>{_labels(wanted)}</ul>
 <p>Valid for {config.DIGILOCKER_CONSENT_DAYS} days. You can withdraw any time from the app.</p>
-<a class="y" href="{allow}">Allow</a><a class="n" href="{deny}">Deny</a></div></body></html>""")
+<form method="get" action="/digilocker-sim/public/oauth2/1/authorize/allow">{hidden}
+<details><summary>Sandbox: details to print on the sample documents</summary>
+<p style="font-size:13px">The real DigiLocker returns your actual documents. Here you can choose what the sample documents say, to test the ownership check.</p>
+<label>Name<input name="name" maxlength="80" placeholder="e.g. Rina Das"></label>
+<label>Father's / husband's name<input name="guardian" maxlength="80"></label>
+<label>Village<input name="village" maxlength="60"></label>
+<label>District<input name="district" maxlength="60"></label>
+<label>State<input name="st" maxlength="40" value="West Bengal"></label>
+<label>Plot (dag/khasra/survey) number<input name="plot" maxlength="30"></label>
+</details>
+<button class="y" type="submit">Allow</button></form><a class="n" href="{deny}">Deny</a></div></body></html>""")
+
+
+@sim.get("/public/oauth2/1/authorize/allow")
+async def sim_authorize_allow(redirect_uri: str, state: str, code_challenge: str, name: str = "", guardian: str = "",
+                              village: str = "", district: str = "", st: str = "", plot: str = ""):
+    if not re.match(r"^https?://[^/?#]+/digilocker/callback$", redirect_uri) or (
+        config.DIGILOCKER_REDIRECT_URI and redirect_uri != config.DIGILOCKER_REDIRECT_URI
+    ):
+        raise HTTPException(400, "invalid redirect_uri")
+    profile = {k: v.strip()[:80] for k, v in {"name": name, "guardian": guardian, "village": village,
+                                             "district": district, "state": st, "plot": plot}.items() if v.strip()}
+    code = _sign({"k": "code", "c": code_challenge, "r": redirect_uri, "p": profile, "exp": time.time() + 300})
+    return RedirectResponse(f"{redirect_uri}?{urlencode({'code': code, 'state': state})}", status_code=302)
 
 
 @sim.post("/public/oauth2/1/token")
@@ -418,17 +448,19 @@ async def sim_token(grant_type: str = Form(...), client_id: str = Form(...), cli
         if not hmac.compare_digest(challenge, c["c"]) or redirect_uri != c["r"]:
             raise HTTPException(400, "invalid_grant")
         user = "sandbox-" + c["c"][:12]
+        profile = c.get("p") or {}
     elif grant_type == "refresh_token":
-        user = _verify(refresh_token or "", "refresh")["u"]
+        r = _verify(refresh_token or "", "refresh")
+        user, profile = r["u"], r.get("p") or {}
     else:
         raise HTTPException(400, "unsupported_grant_type")
     return {
-        "access_token": _sign({"k": "access", "u": user, "exp": time.time() + 3600}),
+        "access_token": _sign({"k": "access", "u": user, "p": profile, "exp": time.time() + 3600}),
         "expires_in": 3600,
         "token_type": "Bearer",
-        "refresh_token": _sign({"k": "refresh", "u": user, "exp": time.time() + 400 * 86400}),
+        "refresh_token": _sign({"k": "refresh", "u": user, "p": profile, "exp": time.time() + 400 * 86400}),
         "digilockerid": user,
-        "name": "Sandbox Citizen",
+        "name": profile.get("name") or "Sandbox Citizen",
     }
 
 
@@ -441,9 +473,28 @@ async def sim_issued(authorization: Optional[str] = Header(None)):
                        "issuer": d["issuer"]} for d in SIM_DOCS]}
 
 
+def _sim_doc_lines(doc_type: str, p: Dict[str, str]) -> List[tuple]:
+    """What a sample document says: the details typed on the sandbox consent page."""
+    name, guardian = p.get("name", "Sandbox Citizen"), p.get("guardian", "")
+    place = [x for x in (p.get("village"), p.get("district"), p.get("state")) if x]
+    lines = [("Name", name)]
+    if guardian:
+        lines.append(("Father/Husband", guardian))
+    if doc_type == "aadhaar":
+        lines += [("Aadhaar No.", "XXXX XXXX 4821"), ("Address", ", ".join(place) or "-")]
+    elif doc_type == "land_record":
+        lines = [("Owner (Raiyat)", name)] + lines[1:] + [
+            ("Village (Mouza)", p.get("village", "-")), ("District", p.get("district", "-")), ("State", p.get("state", "-")),
+            ("Plot (Dag) No.", p.get("plot", "-")), ("Khatian No.", "112"), ("Area", "0.12 acre"),
+        ]
+    elif doc_type in ("ration_card", "income_certificate"):
+        lines += [("Address", ", ".join(place) or "-")]
+    return lines
+
+
 @sim.get("/public/oauth2/1/file/{uri:path}")
 async def sim_file(uri: str, authorization: Optional[str] = Header(None)):
-    _bearer(authorization)
+    profile = _bearer(authorization).get("p") or {}
     doc = next((d for d in SIM_DOCS if f"in.gov.sandbox-{d['doctype']}-0001" == uri), None)
     if not doc:
         raise HTTPException(404, "file_not_found")
@@ -456,6 +507,11 @@ async def sim_file(uri: str, authorization: Optional[str] = Header(None)):
     pdf.drawString(60, 770, doc["name"])
     pdf.setFont("Helvetica", 12)
     pdf.drawString(60, 745, f"Issued by: {doc['issuer']}  |  URI: {uri}")
+    lines = _sim_doc_lines(doc["doc_type"], profile)
+    y = 715
+    for label, value in lines:
+        pdf.drawString(60, y, f"{label}: {value}")
+        y -= 20
     pdf.setFillColorRGB(0.8, 0.1, 0.1)
     pdf.setFont("Helvetica-Bold", 28)
     pdf.drawString(60, 640, "SANDBOX SAMPLE - NOT A REAL DOCUMENT")

@@ -9,6 +9,7 @@ import Track from './pages/Track';
 import Official from './pages/Official';
 import Prepare from './pages/Prepare';
 import Mesh from './pages/Mesh';
+import Confirm from './pages/Confirm';
 import { OfflineBanner } from './components/OfflineBanner';
 import { A11yProvider } from './utils/accessibility';
 import { prepareRelay } from './api/client';
@@ -35,6 +36,7 @@ const App: React.FC = () => {
             <Route path="/official" element={<Official />} />
             <Route path="/prepare" element={<Prepare />} />
             <Route path="/mesh" element={<Mesh />} />
+            <Route path="/confirm/:token" element={<Confirm />} />
           </Routes>
         </main>
         <Footer />

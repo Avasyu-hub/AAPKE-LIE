@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from .. import config, digilocker, disaster_areas, doc_fetch
+from .. import config, digilocker, disaster_areas, doc_fetch, evidence, trust
 from ..db import db
 from .status import _verify_staff
 
@@ -50,14 +50,19 @@ async def list_staff_claims(
         }
         results.append(c_copy)
 
-    # Live disaster-area check: claims not checked yet, or still waiting for a live map, are checked
-    # again in the background (a few at a time) so the list stays fast.
-    stale = [c for c in results if c.get("photos") and (c.get("area_check") or {}).get("status") != "inside"][:10]
-    if stale:
-        asyncio.create_task(_recheck_areas([c["id"] for c in stale]))
+    # All automatic checks (live area, satellite, before photo, documents, duplicates, trust score):
+    # claims never checked, or checked more than an hour ago without a final answer, are checked
+    # again in the background, a few at a time, so the list stays fast.
+    def stale(c):
+        t = c.get("trust") or {}
+        when = evidence._parse(t.get("computed_at"))
+        return not t or not when or (datetime.now(timezone.utc) - when).total_seconds() > 3600
+    for c in [c for c in results if stale(c)][:5]:
+        trust.run_in_background(c["id"])
 
-    # Vulnerable households first
-    results.sort(key=lambda x: not x.get("vulnerability_flags", {}).get("is_vulnerable", False))
+    # Vulnerable households first, then the claims that most need a person (lowest trust) first
+    results.sort(key=lambda x: (not x.get("vulnerability_flags", {}).get("is_vulnerable", False),
+                                (x.get("trust") or {}).get("score", 50)))
     db.log_audit(None, "staff_claims_listed", actor=f"staff:{staff_name}", count=len(results))
     return results
 
@@ -68,17 +73,44 @@ async def get_staff_claim(claim_id: str, x_staff_key: Optional[str] = Header(Non
     claim = db.get_claim(claim_id)
     if not claim:
         raise HTTPException(404, "Claim not found")
-    if await disaster_areas.safe_check_claim(claim, timeout=20):
-        db.save_claim(claim_id, claim)
+    # quick checks now (score always current); slow ones (satellite, AI, live maps) in the background
+    await trust.run_checks(claim, slow=False)
+    trust.save_evidence(claim_id, claim)
+    trust.run_in_background(claim_id)
     db.log_audit(claim_id, "staff_claim_viewed", actor=f"staff:{staff_name}")
+    return db.get_claim(claim_id) or claim
+
+
+class FieldVisit(BaseModel):
+    result: str  # confirmed | partly | not_confirmed
+    note: Optional[str] = None
+
+
+@router.post("/claims/{claim_id}/field-visit")
+async def record_field_visit(claim_id: str, body: FieldVisit, x_staff_key: Optional[str] = Header(None)):
+    """The officer's own finding on the spot: the strongest signal in the trust score."""
+    staff_name = _verify_staff(x_staff_key)
+    if body.result not in ("confirmed", "partly", "not_confirmed"):
+        raise HTTPException(422, "result must be confirmed, partly or not_confirmed")
+    claim = db.get_claim(claim_id)
+    if not claim:
+        raise HTTPException(404, "Claim not found")
+    claim["field_visit"] = {"result": body.result, "note": (body.note or "")[:500], "by": staff_name,
+                            "at": datetime.now(timezone.utc).isoformat()}
+    claim["trust"] = trust.compute(claim)
+    db.save_claim(claim_id, claim)
+    db.log_audit(claim_id, "field_visit_recorded", actor=f"staff:{staff_name}", result=body.result)
     return claim
 
 
-async def _recheck_areas(claim_ids: List[str]):
-    for cid in claim_ids:
-        claim = db.get_claim(cid)
-        if claim and await disaster_areas.safe_check_claim(claim, timeout=20):
-            db.save_claim(cid, claim)
+@router.post("/claims/{claim_id}/recheck")
+async def recheck_claim(claim_id: str, x_staff_key: Optional[str] = Header(None)):
+    """Runs every automatic check again now (e.g. after new satellite images or documents)."""
+    _verify_staff(x_staff_key)
+    if not db.get_claim(claim_id):
+        raise HTTPException(404, "Claim not found")
+    trust.run_in_background(claim_id, force=True)
+    return {"started": True}
 
 
 @router.get("/claims/{claim_id}/documents/{doc_id}/file")

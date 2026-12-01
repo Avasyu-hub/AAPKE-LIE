@@ -20,9 +20,13 @@ export interface CapturedPhoto {
 
 interface Props {
   open: boolean;
+  /** what the photo is for: the claim id, or the family vault id for the "before" photo */
   claimId: string;
   onClose: () => void;
   onCaptured: (photo: CapturedPhoto) => void;
+  /** where the one-time server code comes from (default: the claim's) */
+  getNonce?: () => Promise<string | null>;
+  title?: string;
 }
 
 function stampText(at: Date, loc: { lat: number | null; lon: number | null; accuracy: number | null }, noGps: string): [string, string] {
@@ -36,7 +40,8 @@ function stampText(at: Date, loc: { lat: number | null; lon: number | null; accu
   return [`Aapke Liye camera · ${time}`, where];
 }
 
-export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCaptured }) => {
+export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCaptured, getNonce, title }) => {
+  const nonceFor = useCallback(() => (getNonce ? getNonce() : getPhotoNonce(claimId)), [getNonce, claimId]);
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -113,7 +118,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
       setGpsError(true);
     }
 
-    getPhotoNonce(claimId).then((n) => {
+    nonceFor().then((n) => {
       nonceRef.current = n;
     });
     // Android app: listen to the GPS chip for satellite time (works offline, ignores the date setting)
@@ -129,7 +134,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
       stopSatelliteTime();
       stop();
     };
-  }, [open, claimId, stop, t]);
+  }, [open, claimId, stop, t, nonceFor]);
 
   if (!open) return null;
 
@@ -184,7 +189,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
     if (!shot) return;
     // the next photo needs a fresh one-time code
     nonceRef.current = null;
-    getPhotoNonce(claimId).then((n) => (nonceRef.current = n));
+    nonceFor().then((n) => (nonceRef.current = n));
     onCaptured(shot);
     setShot(null);
   };
@@ -214,7 +219,7 @@ export const InAppCamera: React.FC<Props> = ({ open, claimId, onClose, onCapture
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={t('camera.title', 'Take damage photo')}
+      aria-label={title || t('camera.title', 'Take damage photo')}
       style={{ position: 'fixed', inset: 0, zIndex: 3000, backgroundColor: '#000', display: 'flex', flexDirection: 'column' }}
     >
       <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>

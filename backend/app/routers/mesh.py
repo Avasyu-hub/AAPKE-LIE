@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import ai_service, capture_proof, digilocker, disaster_areas, doc_fetch, id_gen, image_storage, mesh_crypto, vision_service
+from .. import ai_service, capture_proof, digilocker, disaster_areas, trust, doc_fetch, id_gen, image_storage, mesh_crypto, vision_service
 from ..db import db
 from .claims import _recalculate_claim
 
@@ -239,6 +239,7 @@ async def _ingest_v2(envelope: Dict[str, Any], base: str) -> Dict[str, Any]:
 
     await disaster_areas.safe_check_claim(claim, timeout=15)  # the relay phone is waiting
     db.save_claim(claim_id, claim)
+    trust.run_in_background(claim_id)  # satellite, before photo, documents, trust score
     db.save_mesh_envelope(claim_id, _header_only(envelope))
     receipt = _receipt_for(claim_id)
     db.log_audit(claim_id, "mesh_claim_ingested", version=2, priority=envelope["priority"],

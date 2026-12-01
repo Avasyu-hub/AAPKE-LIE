@@ -1,6 +1,8 @@
 import OfficerDocuments from '../components/OfficerDocuments';
 import { PhotoCaptureInfo } from '../components/PhotoCaptureInfo';
 import { AreaCheckBadge } from '../components/AreaCheckBadge';
+import { TrustPanel } from '../components/TrustPanel';
+import { PhotoEvidence } from '../components/PhotoEvidence';
 // src/pages/Official.tsx
 import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
@@ -422,8 +424,20 @@ export const Official: React.FC = () => {
                       <strong style={{ color: 'var(--text)', fontSize: '1.05rem' }}>
                         {c.fields.name || 'Applicant'}
                       </strong>
-                      <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 700 }}>
-                        {c.id}
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {c.trust && (
+                          <span
+                            title={c.trust.action}
+                            style={{
+                              fontSize: '0.78rem', fontWeight: 900, padding: '3px 10px', borderRadius: 999,
+                              backgroundColor: { high: '#E8F5E9', medium: '#FFF6E0', low: '#FDECEA' }[c.trust.band],
+                              color: { high: '#1E7B3C', medium: '#8A5A00', low: '#A93226' }[c.trust.band],
+                            }}
+                          >
+                            {t('trust.chip', { score: c.trust.score, defaultValue: `Trust ${c.trust.score}` })}
+                          </span>
+                        )}
+                        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 700 }}>{c.id}</span>
                       </span>
                     </div>
 
@@ -539,6 +553,9 @@ export const Official: React.FC = () => {
               </span>
             </div>
 
+            {/* One trust score with every reason, and the evidence behind it */}
+            <TrustPanel claim={selectedClaim} onChange={(c) => setSelectedClaim(c as StaffClaimOut)} />
+
             {/* Photos & Duplicate Inspection */}
             <div style={{ marginBottom: '28px' }}>
               <h3 style={{ fontSize: '1.2rem', marginBottom: '14px', color: 'var(--text)' }}>
@@ -587,6 +604,7 @@ export const Official: React.FC = () => {
                         {t('official.photoNum', { id: photo.id, defaultValue: `Photo #${photo.id}` })}
                       </span>
                     </div>
+                    <PhotoEvidence photo={photo} />
                     <PhotoCaptureInfo photo={photo} officer />
                     <AreaCheckBadge check={photo.area_check} />
 

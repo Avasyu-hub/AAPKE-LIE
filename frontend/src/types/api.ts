@@ -53,7 +53,62 @@ export interface BeforeAfterComparison {
   reason?: string;
   confidence?: number;
   needs_human_review?: boolean;
-  baseline_document_id?: number;
+  baseline_document_id?: number | string;
+  before_already_damaged?: boolean;
+  fits_disaster?: boolean | null;
+  deliberate_damage_signs?: boolean;
+  distance_m?: number;
+  same_spot?: boolean;
+  baseline_url?: string;
+  baseline_taken_at?: string;
+  baseline_in_app?: boolean;
+  baseline_after_event?: boolean;
+}
+
+/** One trust score per claim with every reason (see backend trust.py). */
+export interface TrustReason {
+  signal: string;
+  effect: 'plus' | 'minus' | 'neutral' | 'not_checked';
+  text: string;
+  weight?: number;
+  score?: number;
+}
+export interface TrustScore {
+  score: number;
+  band: 'high' | 'medium' | 'low';
+  action: string;
+  hard_warnings: string[];
+  review_warnings?: string[];
+  reasons: TrustReason[];
+  checks_done: number;
+  computed_at: string;
+}
+export interface OwnershipCheck {
+  status: 'owner_verified' | 'resident_verified' | 'name_mismatch' | 'place_mismatch' | 'not_verified' | 'pending' | 'unreadable' | 'no_documents';
+  summary?: string;
+  checks: { check: string; ok: boolean; detail: string; source: string }[];
+  plot?: { plot?: string; khata?: string; village?: string; district?: string };
+  tenant_path?: boolean;
+  sandbox?: boolean;
+}
+export interface SatelliteSpot {
+  status: 'changed' | 'no_change' | 'waiting' | 'unavailable' | 'not_applicable';
+  summary?: string;
+  signals?: { signal: string; text: string }[];
+  before?: { date?: string; ndvi: number; nbr: number; mndwi: number } | null;
+  after?: { date?: string; ndvi: number; nbr: number; mndwi: number } | null;
+  change?: { ndvi: number; nbr: number; mndwi: number };
+  satellite_flood?: { after_flooded?: boolean | null; after_date?: string | null; before_flooded?: boolean | null };
+  checked_at?: string;
+}
+export interface Attestation {
+  name: string;
+  phone_masked: string;
+  role: string;
+  relation?: string;
+  confirms: { knows_family: boolean; lives_there: boolean; intact_before: boolean; damaged_by_disaster: boolean };
+  note?: string;
+  at: string;
 }
 
 export interface PhotoComparison {
@@ -226,6 +281,12 @@ export interface ClaimOut {
   status: 'Draft' | 'Submitted' | 'Verified' | 'Approved' | 'Paid' | 'Rejected';
   pdf_url?: string | null;
   area_check?: AreaCheck | null;
+  trust?: TrustScore | null;
+  ownership?: OwnershipCheck | null;
+  satellite?: SatelliteSpot | null;
+  duplicates?: { items: { type: string; claim_id: string; detail: string; severity: string }[] } | null;
+  attestations?: Attestation[];
+  field_visit?: { result: 'confirmed' | 'partly' | 'not_confirmed'; note?: string; by?: string; at?: string } | null;
   photos: PhotoOut[];
   recordings: RecordingOut[];
   history: StatusEventOut[];

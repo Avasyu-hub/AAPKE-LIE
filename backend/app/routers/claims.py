@@ -1,6 +1,7 @@
 """
 Claimant APIs for Aapke Liye
 """
+import asyncio
 import hashlib
 import logging
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
-from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch, capture_proof, disaster_areas
+from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch, capture_proof, disaster_areas, evidence, trust
 from ..db import db
 from ..schemas import ClaimCreate, ClaimFieldsUpdate, ClaimText, HouseholdLink
 
@@ -214,11 +215,17 @@ async def upload_photo(
         photo_bytes, photo.filename or "photo.jpg", photo.content_type or "image/jpeg"
     )
 
-    # Gemini Vision Analysis
-    verification = await vision_service.verify_damage_photo(
-        photo_bytes, photo.content_type or "image/jpeg", disaster_type=claim.get("disaster_type") or "disaster"
+    # AI checks, at the same time: damage + genuineness (edited / AI / photo of a screen) + fits the
+    # disaster, and the family's own before photo vs. this one (when a before photo is saved)
+    disaster = (claim.get("fields") or {}).get("disaster_type") or claim.get("disaster_type") or "disaster"
+    where = {"lat": capture["lat"], "lon": capture["lon"], "accuracy_m": capture["accuracy_m"]}
+    verification, before_after = await asyncio.gather(
+        vision_service.verify_damage_photo(photo_bytes, photo.content_type or "image/jpeg", disaster_type=disaster),
+        evidence.compare_with_baseline(claim, where, photo_bytes) if claim.get("household_id") else asyncio.sleep(0),
     )
     verification["duplicate"] = dup_claim is not None
+    if before_after:
+        verification["before_after"] = before_after
 
     photo_record = {
         "id": len(claim.get("photos", [])) + 1,
@@ -252,11 +259,12 @@ async def reverify_photo(
         raise HTTPException(404, "Photo not found")
 
     photo_bytes = await image_storage.storage_service.read_file(photo.get("path"), photo.get("url"))
-    verification = await vision_service.verify_damage_photo(
-        photo_bytes, disaster_type=claim.get("disaster_type") or "disaster"
-    )
-    photo["verification"].update(verification)
-    photo["verification"]["status"] = "complete"
+    disaster = (claim.get("fields") or {}).get("disaster_type") or claim.get("disaster_type") or "disaster"
+    verification = await vision_service.verify_damage_photo(photo_bytes, disaster_type=disaster)
+    photo["verification"].update(verification)  # "status" is set by the check itself (never faked)
+    before_after = await evidence.compare_with_baseline(claim, photo, photo_bytes)
+    if before_after:
+        photo["verification"]["before_after"] = before_after
 
     db.save_claim(claim_id, claim)
     return claim
@@ -281,17 +289,8 @@ async def link_household(
         for d in household.get("documents", [])
     ]
 
-    # Before / After photo comparison if baseline photo exists in vault
-    baseline = next((d for d in household.get("documents", []) if d.get("doc_type") == "baseline_photo"), None)
-    if baseline:
-        try:
-            base_bytes = await image_storage.storage_service.read_file(baseline.get("path"), baseline.get("file_url"))
-            for p in claim.get("photos", []):
-                p_bytes = await image_storage.storage_service.read_file(p.get("path"), p.get("url"))
-                comp = await vision_service.compare_photos(base_bytes, baseline.get("content_type", "image/jpeg"), p_bytes, "image/jpeg")
-                p["verification"]["before_after"] = comp
-        except Exception as e:
-            log.warning("Before/after comparison skipped: %s", e)
+    # Before / after: every damage photo already on the claim vs. the family's before photo
+    await evidence.ensure_before_after(claim)
 
     _recalculate_claim(claim)
     db.save_claim(claim_id, claim)
@@ -345,6 +344,9 @@ async def submit_claim(
 
     # Is each photo's location inside a live disaster area (SACHET, GDACS, USGS, FIRMS, satellite)?
     await disaster_areas.safe_check_claim(claim)
+    # Quick checks now (ownership from documents already read, duplicates, trust score); the slow
+    # ones (satellite before/after, reading documents with AI, before photo) run right after submit.
+    await trust.run_checks(claim, slow=False)
 
     # Generate official PDF
     try:
@@ -358,7 +360,21 @@ async def submit_claim(
 
     db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "claim_submitted", relief_total=claim.get("relief", {}).get("total", 0))
+    trust.run_in_background(claim_id)  # satellite before/after, AI document reading, before photo
     return claim
+
+
+@router.post("/{claim_id}/attest-link")
+async def attest_link(claim_id: str, request: Request, x_claim_token: Optional[str] = Header(None)):
+    """A link the family shares (e.g. on WhatsApp) with a neighbour or panchayat member, who can
+    confirm the claim from their own phone. Valid 30 days."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    if claim.get("status") == "Draft":
+        raise HTTPException(409, "Submit the claim first")
+    tok = evidence.attest_token(claim_id)
+    base = (config.PUBLIC_BASE_URL or doc_fetch.server_base(request)).rstrip("/")
+    return {"url": f"{base}/confirm/{tok['token']}", "expires_at": tok["expires_at"],
+            "attestations": len(claim.get("attestations") or [])}
 
 
 @router.post("/{claim_id}/document-requests/{request_id}/approve")
@@ -385,6 +401,7 @@ async def approve_document_request(
         await doc_fetch.attach_from_digilocker(claim, household, base, [req["doc_type"]], reason="officer request")
         doc_fetch.fulfil_requests(claim)
         db.save_claim(claim_id, claim)
+        trust.run_in_background(claim_id)  # read the new document, update the score
         return {"status": "received", "claim": claim}
     url = digilocker.start_link(household, [req["doc_type"]], base,
                                 return_to=f"/track?claim={claim_id}", claim_id=claim_id)

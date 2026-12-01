@@ -28,8 +28,10 @@ import {
   fetchVaultFileBlobUrl,
   DEMO_MODE,
   getSavedHouseholdId,
+  getHouseholdPhotoNonce,
 } from '../api/client';
 import { Household, VaultDocument } from '../types/api';
+import { InAppCamera, CapturedPhoto } from '../components/InAppCamera';
 
 const DOC_TYPES = [
   { key: 'aadhaar', labelKey: 'prepare.docAadhaar', defaultLabel: 'Aadhaar Card' },
@@ -57,7 +59,7 @@ export const Prepare: React.FC = () => {
   const [rationCardNo, setRationCardNo] = useState<string>('NFSA-WB-8839201');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const baselineInputRef = useRef<HTMLInputElement | null>(null);
+  const [baselineCameraOpen, setBaselineCameraOpen] = useState(false);
   const [currentDocType, setCurrentDocType] = useState<string>('aadhaar');
   const [msgIsError, setMsgIsError] = useState(false);
   const showError = (err: any, fallbackKey: string, fallback: string) => {
@@ -196,12 +198,13 @@ export const Prepare: React.FC = () => {
     }
   };
 
-  const handleBaselinePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // so picking the same file again still works
-    if (!file || !household) return;
+  // The "before" photo is taken with the app camera (no gallery): its signed GPS and time are what
+  // later prove the damage photo shows the same place and that the property was fine before.
+  const handleBaselineCaptured = async ({ file, capture }: CapturedPhoto) => {
+    setBaselineCameraOpen(false);
+    if (!household) return;
     try {
-      await uploadVaultDocument(household.id, file, 'baseline_photo');
+      await uploadVaultDocument(household.id, file, 'baseline_photo', capture);
       const updated = await getHousehold(household.id);
       if (updated) setHousehold(updated);
       showSuccess(t('prepare.baselineUploaded', 'Baseline property photo saved for before/after comparison.'));
@@ -232,13 +235,16 @@ export const Prepare: React.FC = () => {
         onChange={handleFileSelected}
         accept=".pdf,image/*"
       />
-      <input
-        type="file"
-        ref={baselineInputRef}
-        style={{ display: 'none' }}
-        onChange={handleBaselinePhotoSelected}
-        accept="image/*"
-      />
+      {household && (
+        <InAppCamera
+          open={baselineCameraOpen}
+          claimId={household.id}
+          getNonce={() => getHouseholdPhotoNonce(household.id)}
+          title={t('prepare.baselineCameraTitle', 'Take a photo of your property')}
+          onClose={() => setBaselineCameraOpen(false)}
+          onCaptured={handleBaselineCaptured}
+        />
+      )}
 
       {/* Header */}
       <div style={{ textAlign: 'center', marginBottom: '32px' }}>
@@ -617,7 +623,7 @@ export const Prepare: React.FC = () => {
                 </p>
                 <button
                   type="button"
-                  onClick={() => baselineInputRef.current?.click()}
+                  onClick={() => setBaselineCameraOpen(true)}
                   className="btn-outline-pill"
                   style={{ minHeight: '44px', padding: '8px 16px', fontSize: '0.85rem', cursor: 'pointer' }}
                 >
@@ -647,7 +653,7 @@ export const Prepare: React.FC = () => {
               </p>
               <button
                 type="button"
-                onClick={() => baselineInputRef.current?.click()}
+                onClick={() => setBaselineCameraOpen(true)}
                 className="btn-primary"
                 style={{
                   minHeight: '48px',

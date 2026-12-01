@@ -82,24 +82,59 @@ def extract_exif_metadata(photo_bytes: bytes) -> Tuple[Optional[float], Optional
     return lat, lon, taken_at
 
 
+DISASTER_SIGNS = {
+    "flood": "water marks on walls, mud/silt deposits, standing or flowing water, soaked or collapsed mud walls, submerged crops or belongings",
+    "cyclone": "roofs or sheets blown off, uprooted or snapped trees, wind-scattered debris, flattened crops, walls pushed over",
+    "earthquake": "diagonal or X-shaped cracks, collapsed masonry, rubble from upper floors, tilted walls or columns",
+    "fire": "charring, soot, ash, burnt or melted materials, smoke staining above openings",
+    "landslide": "mud and rock debris against or through the structure, buried rooms or fields, broken slope behind",
+    "drought": "dry cracked fields, dead or wilted crops, dried water sources",
+    "hail": "dented sheets, broken tiles and glass, shredded leaves and crops",
+}
+
+
+def _f(v, default=None):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
 async def verify_damage_photo(photo_bytes: bytes, mime_type: str = "image/jpeg", disaster_type: str = "disaster") -> Dict[str, Any]:
     """
-    Analyzes disaster damage using Gemini Vision.
+    One Gemini look at a damage photo that answers four questions:
+      1. how bad is the damage;
+      2. is the picture itself genuine: not a photo of a screen or printout, not edited, not AI-made;
+      3. does the damage look like the reported disaster (a "flood" claim should show water marks, mud...);
+      4. are there signs the damage was caused on purpose (clean cuts, tool marks, no debris pattern).
+    If the AI is not reachable the result says so ("unavailable"); it never invents a finding.
     """
     b64_img = base64.b64encode(photo_bytes).decode("utf-8")
     clean_mime = mime_type.split(";")[0]
+    signs = DISASTER_SIGNS.get((disaster_type or "").lower(), "physical damage consistent with the reported event")
 
-    prompt = f"""You are an expert Government Disaster Damage Assessment Surveyor.
-Analyze this disaster photograph (Disaster reported: {disaster_type}).
-Look for physical structural damage, flood water marks, collapsed mud/brick walls, destroyed tin/tile roofs, submerged crops, or injured/drowned livestock.
+    prompt = f"""You are an expert government disaster damage surveyor and an image-forensics analyst.
+Reported disaster: {disaster_type}. Typical signs of this disaster: {signs}.
 
-Return a valid JSON object:
+Examine the photograph and answer honestly. If something cannot be judged from the photo, say so.
+
+Return only a JSON object:
 {{
   "damage_detected": boolean,
   "damage_level": "none" | "partial" | "severe" | "total",
-  "damage_score": float between 0.00 and 1.00 (0.0 for undamaged, 0.3 for minor, 0.7 for severe, 1.0 for total destruction),
-  "confidence": float between 0.0 and 1.0,
-  "notes": ["2-3 specific visual observations, e.g. collapsed masonry wall, flood water inundation up to 1m, roof blown off"]
+  "damage_score": number 0.0-1.0 (0 undamaged, 0.3 minor, 0.7 severe, 1.0 total destruction),
+  "confidence": number 0.0-1.0,
+  "notes": ["2-3 specific visual observations"],
+  "authenticity": {{
+    "photo_of_screen_or_print": boolean (screen edges, pixel grid, moire, glare, paper texture, bezel),
+    "edited": boolean (cloned areas, pasted objects, inconsistent lighting or shadows, smeared regions),
+    "ai_generated": boolean (warped text or bricks, impossible geometry, melted details, too-smooth textures),
+    "reasons": ["short reasons for any true value above; empty if genuine"]
+  }},
+  "matches_disaster": true | false | null (null = cannot tell),
+  "match_reason": "one sentence: which visible signs fit or do not fit a {disaster_type}",
+  "deliberate_damage_signs": boolean (clean straight cuts, tool marks, neatly removed parts, damage with no debris pattern, staged look),
+  "deliberate_reason": "one sentence, empty if none"
 }}
 """
 
@@ -112,52 +147,73 @@ Return a valid JSON object:
     if raw:
         try:
             res = json.loads(raw)
+            auth = res.get("authenticity") or {}
+            flags = [k for k in ("photo_of_screen_or_print", "edited", "ai_generated") if auth.get(k) is True]
             return {
-                "damage_detected": bool(res.get("damage_detected", True)),
-                "damage_level": res.get("damage_level", "partial"),
-                "damage_score": float(res.get("damage_score", 0.6)),
-                "confidence": float(res.get("confidence", 0.9)),
-                "notes": res.get("notes", ["Visual damage observed"]),
+                "damage_detected": bool(res.get("damage_detected", False)),
+                "damage_level": res.get("damage_level") or "none",
+                "damage_score": max(0.0, min(1.0, _f(res.get("damage_score"), 0.0))),
+                "confidence": max(0.0, min(1.0, _f(res.get("confidence"), 0.5))),
+                "notes": res.get("notes") or [],
+                "authenticity": {
+                    "verdict": "suspicious" if flags else "genuine",
+                    "flags": flags,
+                    "reasons": auth.get("reasons") or [],
+                },
+                "matches_disaster": res.get("matches_disaster") if isinstance(res.get("matches_disaster"), bool) else None,
+                "match_reason": res.get("match_reason") or "",
+                "deliberate_damage_signs": bool(res.get("deliberate_damage_signs", False)),
+                "deliberate_reason": res.get("deliberate_reason") or "",
                 "status": "complete",  # the app shows the AI result only when this is set
             }
         except Exception as e:
             log.error("Failed to parse Gemini Vision reply: %s", e)
 
-    # Fallback default
+    # AI not reachable: say so plainly, never a made-up damage level
     return {
-        "damage_detected": True,
-        "damage_level": "partial",
-        "damage_score": 0.5,
-        "confidence": 0.8,
-        "notes": ["Damage photo recorded; pending on-site verification"],
-        "status": "pending",
+        "damage_detected": None,
+        "damage_level": None,
+        "damage_score": None,
+        "confidence": None,
+        "notes": ["AI photo check was not available. The officer assesses this photo."],
+        "authenticity": {"verdict": "unknown", "flags": [], "reasons": []},
+        "matches_disaster": None,
+        "match_reason": "",
+        "deliberate_damage_signs": None,
+        "deliberate_reason": "",
+        "status": "unavailable",
     }
 
 
-async def compare_photos(baseline_bytes: bytes, baseline_mime: str, damage_bytes: bytes, damage_mime: str, disaster_type: str = "disaster") -> Dict[str, Any]:
+async def compare_photos(
+    baseline_bytes: bytes, baseline_mime: str, damage_bytes: bytes, damage_mime: str, disaster_type: str = "disaster"
+) -> Dict[str, Any]:
     """
-    Compares baseline (peace-time) photo from vault with post-disaster damage photo using Gemini Vision.
+    Compares the family's own "before" photo (saved in the vault before the disaster) with a damage
+    photo: same property? was it already damaged before? what is new, and does it fit the disaster?
+    Returns status "unavailable" when the AI cannot be reached: never a made-up "verified".
     """
     b64_base = base64.b64encode(baseline_bytes).decode("utf-8")
     b64_dmg = base64.b64encode(damage_bytes).decode("utf-8")
+    signs = DISASTER_SIGNS.get((disaster_type or "").lower(), "physical damage consistent with the reported event")
 
-    prompt = f"""You are an expert Government Insurance and Disaster Surveyor.
-You are given two photos:
-Photo 1: Baseline photo of the property before the disaster (peace time).
-Photo 2: Post-disaster photo taken after the {disaster_type}.
+    prompt = f"""You are a government disaster damage surveyor comparing two photos of a family's property.
+IMAGE 1 = BEFORE (taken by the family in normal times, before the disaster).
+IMAGE 2 = AFTER (taken after the reported {disaster_type}). Typical signs: {signs}.
 
-Compare the two images and assess the differential loss:
-1. Identify if it is the same location/building/field.
-2. Determine what parts were damaged, missing, or destroyed.
-3. Quantify the structural degradation.
-
-Return a valid JSON object:
+Answer honestly; say "cannot tell" through low confidence when the photos do not allow a judgement.
+Return only a JSON object:
 {{
-  "same_structure": boolean,
-  "damage_detected": boolean,
-  "change_summary": "Detailed sentence explaining what changed between before and after",
-  "damage_percentage": integer (0 to 100),
-  "verification_status": "verified" | "inconclusive"
+  "same_property": boolean (same building/field/shop, judged from layout, walls, roof, doors, surroundings),
+  "before_already_damaged": boolean (was the damage visible in IMAGE 2 already present in IMAGE 1?),
+  "damage_detected": boolean (new damage in IMAGE 2 compared with IMAGE 1),
+  "damage_score": integer 0-100 (share of the property newly damaged),
+  "level": "none" | "partial" | "severe" | "total",
+  "damaged_items": ["e.g. east wall", "tin roof", "paddy field"],
+  "fits_disaster": true | false | null,
+  "deliberate_damage_signs": boolean (clean cuts, tool marks, removed parts with no debris),
+  "reason": "one or two sentences explaining what changed",
+  "confidence": number 0.0-1.0
 }}
 """
 
@@ -171,20 +227,31 @@ Return a valid JSON object:
     if raw:
         try:
             res = json.loads(raw)
-            return {
-                "same_structure": bool(res.get("same_structure", True)),
-                "damage_detected": bool(res.get("damage_detected", True)),
-                "change_summary": res.get("change_summary", "Structural loss confirmed via baseline comparison"),
-                "damage_percentage": int(res.get("damage_percentage", 75)),
-                "verification_status": res.get("verification_status", "verified"),
+            same = res.get("same_property")
+            conf = max(0.0, min(1.0, _f(res.get("confidence"), 0.5)))
+            out = {
+                "status": "complete",
+                "same_property": bool(same) if isinstance(same, bool) else None,
+                "before_already_damaged": bool(res.get("before_already_damaged", False)),
+                "damage_detected": bool(res.get("damage_detected", False)),
+                "damage_score": int(max(0, min(100, _f(res.get("damage_score"), 0)))),
+                "level": res.get("level") or "none",
+                "damaged_items": res.get("damaged_items") or [],
+                "fits_disaster": res.get("fits_disaster") if isinstance(res.get("fits_disaster"), bool) else None,
+                "deliberate_damage_signs": bool(res.get("deliberate_damage_signs", False)),
+                "reason": res.get("reason") or "",
+                "confidence": conf,
             }
+            out["needs_human_review"] = (
+                out["same_property"] is False or out["before_already_damaged"] or out["deliberate_damage_signs"]
+                or out["fits_disaster"] is False or conf < 0.5
+            )
+            return out
         except Exception as e:
             log.error("Failed to parse Before/After comparison: %s", e)
 
     return {
-        "same_structure": True,
-        "damage_detected": True,
-        "change_summary": "Differential assessment shows post-disaster damage relative to baseline photo.",
-        "damage_percentage": 70,
-        "verification_status": "verified",
+        "status": "unavailable",
+        "reason": "Before/after comparison could not be done (AI not reachable). The officer compares the two photos.",
+        "needs_human_review": True,
     }

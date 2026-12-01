@@ -223,7 +223,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
         for i, p in enumerate(photos[:3], 1):
             ver = p.get("verification", {})
             gps_str = f"Lat: {p.get('lat', 'N/A')}, Lon: {p.get('lon', 'N/A')}" if p.get("lat") else "Location: Site Geo-stamped"
-            status_str = f"Damage: {ver.get('damage_level', 'Verified').title()} ({round(float(ver.get('damage_score', 0.7))*100)}%)"
+            status_str = (f"Damage: {ver['damage_level'].title()} ({round(float(ver.get('damage_score') or 0)*100)}%)" if ver.get('damage_level') else "Damage: to be assessed by officer")
             notes = " ".join(ver.get("notes", ["Visual damage verified"]))
             photo_info.append(Paragraph(f"<b>Photo #{i}:</b> {gps_str} · {status_str}<br/><i>Notes:</i> {notes}", cell_style))
             photo_info.append(Spacer(1, 4))
