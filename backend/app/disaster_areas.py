@@ -150,11 +150,43 @@ def circle(lon: float, lat: float, radius_km: float, segments: int = 32) -> Poly
     return Polygon(pts)
 
 
+def _valid(geom):
+    """Repairs self-crossing or badly ordered shapes (common in public feeds)."""
+    if geom is None or geom.is_empty or geom.is_valid:
+        return geom
+    try:
+        from shapely.validation import make_valid
+        geom = make_valid(geom)
+    except Exception:
+        geom = geom.buffer(0)
+    if geom.geom_type not in ("Polygon", "MultiPolygon"):
+        parts = [g for g in getattr(geom, "geoms", [geom]) if g.geom_type in ("Polygon", "MultiPolygon")]
+        geom = unary_union(parts) if parts else None
+    return geom
+
+
+def _union(geoms):
+    """Joins shapes; repairs them first, and if joining still fails keeps them as separate parts."""
+    geoms = [g for g in (_valid(g) for g in geoms) if g is not None and not g.is_empty]
+    if not geoms:
+        return None
+    try:
+        return unary_union(geoms)
+    except Exception:
+        try:
+            return unary_union([g.buffer(0) for g in geoms])
+        except Exception:
+            polys = [pp for g in geoms for pp in getattr(g, "geoms", [g]) if pp.geom_type == "Polygon"]
+            return MultiPolygon(polys) if polys else None
+
+
 def _clean(geom):
     if geom is None or geom.is_empty:
         return None
     if not geom.is_valid:
-        geom = geom.buffer(0)
+        geom = _valid(geom)
+        if geom is None or geom.is_empty:
+            return None
     if geom.geom_type not in ("Polygon", "MultiPolygon"):
         geom = unary_union([g for g in getattr(geom, "geoms", [geom]) if g.geom_type in ("Polygon", "MultiPolygon")])
     return None if geom is None or geom.is_empty else geom
@@ -378,7 +410,7 @@ async def fetch_sachet(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
                 return _record(
                     f"sachet:{guid}", "SACHET", hazards,
                     f"{cap['event'] or category} — {cap['area_desc'] or cap['sender']}", "warning",
-                    unary_union(polys), start, _parse_time(cap["expires"]),
+                    _union(polys), start, _parse_time(cap["expires"]),
                     severity=cap["severity"], sender=cap["sender"], headline=cap["headline"][:500],
                     url=link,
                 )
@@ -430,15 +462,19 @@ async def fetch_gdacs(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
                 kind = "estimated"
         if not polys:
             continue
-        rec = await asyncio.to_thread(
-            lambda: _record(
-                f"gdacs:{p.get('eventtype')}:{p.get('eventid')}", "GDACS", [hazard],
-                p.get("name") or p.get("description") or f"{hazard} event", kind,
-                unary_union(polys), _parse_time(p.get("fromdate")), _parse_time(p.get("todate")),
-                severity=p.get("alertlevel"), url=(p.get("url") or {}).get("report"),
-                detail=((p.get("severitydata") or {}).get("severitytext") or "")[:200],
+        try:  # one broken shape must not stop the other GDACS events
+            rec = await asyncio.to_thread(
+                lambda: _record(
+                    f"gdacs:{p.get('eventtype')}:{p.get('eventid')}", "GDACS", [hazard],
+                    p.get("name") or p.get("description") or f"{hazard} event", kind,
+                    _union(polys), _parse_time(p.get("fromdate")), _parse_time(p.get("todate")),
+                    severity=p.get("alertlevel"), url=(p.get("url") or {}).get("report"),
+                    detail=((p.get("severitydata") or {}).get("severitytext") or "")[:200],
+                )
             )
-        )
+        except Exception as e:
+            log.warning("GDACS event %s skipped: %s", p.get("eventid"), e)
+            continue
         if rec:
             out.append(rec)
     return out
@@ -495,7 +531,7 @@ async def fetch_firms(client: httpx.AsyncClient) -> List[Dict[str, Any]]:
         start = _parse_time(f"{day}T00:00:00+00:00")
         rec = await asyncio.to_thread(lambda: _record(
             f"firms:{day}", "NASA FIRMS", ["fire"], f"Satellite fire hotspots on {day} ({len(polys)})", "observed",
-            unary_union(polys), start, (start or _now()) + timedelta(days=1), hotspots=len(polys),
+            _union(polys), start, (start or _now()) + timedelta(days=1), hotspots=len(polys),
             url="https://firms.modaps.eosdis.nasa.gov/map/",
         ))
         if rec:
