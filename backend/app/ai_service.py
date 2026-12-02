@@ -87,8 +87,14 @@ def _call_gemini(parts: List[Dict[str, Any]]) -> Optional[str]:
                 candidates = res.get("candidates", [])
                 if candidates:
                     return candidates[0]["content"]["parts"][0]["text"]
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read().decode("utf-8")).get("error", {}).get("message", "")
+            except Exception:
+                msg = ""
+            log.warning("Gemini model %s failed: HTTP %s %s, trying next model", model, e.code, msg[:200])
         except Exception as e:
-            log.warning("Gemini model %s failed: %s, trying next model", model, e)
+            log.warning("Gemini model %s failed: %s, trying next model", model, str(e).replace(config.GEMINI_API_KEY or "\0", "***"))
     return None
 
 

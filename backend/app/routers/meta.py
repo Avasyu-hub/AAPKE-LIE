@@ -51,3 +51,89 @@ async def audit_head():
     from ..db import db as _db
     h = _db._audit_head()
     return {"seq": h.get("seq"), "hash": h.get("hash"), "at": h.get("at")}
+
+
+# ---------------------------------------------------------------- service self-check
+import asyncio as _asyncio
+import json as _json
+import re as _re
+import time as _time
+import urllib.error as _uerr
+import urllib.request as _ureq
+
+_svc_cache = {"at": 0.0, "data": None}
+
+
+def _scrub(text: str) -> str:
+    """Removes anything secret from an error message before it is shown publicly."""
+    text = str(text)
+    m = _re.match(r"\s*(?:CLOUDINARY_URL=)?cloudinary://([^:]+):([^@]+)@", config.CLOUDINARY_URL or "")
+    for secret in ((m.group(1) if m else ""), (m.group(2) if m else ""), config.GEMINI_API_KEY, config.CLOUDINARY_URL, getattr(config, "CLOUDINARY_API_SECRET", ""),
+                   getattr(config, "CLOUDINARY_API_KEY", "")):
+        if secret and len(secret) > 6:
+            text = text.replace(secret, "***")
+    text = _re.sub(r"key=[^&\s]+", "key=***", text)
+    text = _re.sub(r"AIza[0-9A-Za-z_\-]{10,}", "***", text)
+    text = _re.sub(r"cloudinary://[^\s]+", "cloudinary://***", text)
+    text = _re.sub(r"\b\d{12,}\b", "***", text)  # Cloudinary API key numbers
+    return text[:300]
+
+
+def _check_gemini():
+    if not config.GEMINI_API_KEY:
+        return {"ok": False, "error": "GEMINI_API_KEY is not set"}
+    out = {}
+    for model in config.GEMINI_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={config.GEMINI_API_KEY}"
+        body = {"contents": [{"parts": [{"text": "Reply with the single word OK"}]}]}
+        req = _ureq.Request(url, data=_json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        try:
+            with _ureq.urlopen(req, timeout=20) as r:
+                r.read()
+            out[model] = "ok"
+        except _uerr.HTTPError as e:
+            try:
+                err = _json.loads(e.read().decode()).get("error", {})
+                out[model] = _scrub(f"HTTP {e.code} {err.get('status', '')}: {err.get('message', '')}")
+            except Exception:
+                out[model] = _scrub(f"HTTP {e.code}")
+        except Exception as e:
+            out[model] = _scrub(f"{type(e).__name__}: {e}")
+    return {"ok": any(v == "ok" for v in out.values()), "models": out}
+
+
+def _check_cloudinary():
+    if not image_storage.CLOUDINARY_AVAILABLE:
+        return {"ok": False, "error": "CLOUDINARY_URL missing or incomplete (needs cloudinary://API_KEY:API_SECRET@CLOUD_NAME)"}
+    try:
+        import cloudinary
+        import cloudinary.api
+        res = cloudinary.api.ping()
+        return {"ok": res.get("status") == "ok", "cloud": cloudinary.config().cloud_name}
+    except Exception as e:
+        return {"ok": False, "error": _scrub(f"{type(e).__name__}: {e}")}
+
+
+def _check_firestore():
+    client = db.get_client()
+    if not client:
+        return {"ok": False, "error": "no Google credentials (GOOGLE_CREDENTIALS_JSON)"}
+    try:
+        client.collection("meta").document("disaster_feeds").get()
+        return {"ok": True, "project": config.PROJECT_ID}
+    except Exception as e:
+        return {"ok": False, "error": _scrub(f"{type(e).__name__}: {e}")}
+
+
+@router.get("/health/services")
+async def services_check():
+    """Actually tries Gemini, Cloudinary and Firestore and says which work, with the reason when one
+    does not (no secrets shown). Result is reused for 10 minutes so it cannot be used to run up costs."""
+    if _svc_cache["data"] and _time.time() - _svc_cache["at"] < 600:
+        return {**_svc_cache["data"], "cached": True}
+    gem, cld, fs = await _asyncio.gather(
+        _asyncio.to_thread(_check_gemini), _asyncio.to_thread(_check_cloudinary), _asyncio.to_thread(_check_firestore)
+    )
+    data = {"gemini": gem, "cloudinary": cld, "firestore": fs, "checked_at": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())}
+    _svc_cache.update(at=_time.time(), data=data)
+    return data
