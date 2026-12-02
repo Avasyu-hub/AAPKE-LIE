@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 
 # Initialize Cloudinary if credentials exist
 CLOUDINARY_AVAILABLE = False
+LAST_UPLOAD_ERROR = {"error": None, "at": None}  # shown (without secrets) on /health/services
 try:
     import cloudinary
     import cloudinary.uploader
@@ -73,6 +74,8 @@ class ImageStorage:
                     return secure_url, str(local_path)
             except Exception as e:
                 log.error("Cloudinary upload failed: %s, falling back to local storage", e)
+                from datetime import datetime, timezone
+                LAST_UPLOAD_ERROR.update(error=f"{type(e).__name__}: {e}", at=datetime.now(timezone.utc).isoformat())
 
         # Local storage fallback
         local_path = self.storage_dir / unique_name

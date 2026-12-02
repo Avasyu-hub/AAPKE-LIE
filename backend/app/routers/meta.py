@@ -108,8 +108,28 @@ def _check_cloudinary():
     try:
         import cloudinary
         import cloudinary.api
-        res = cloudinary.api.ping()
-        return {"ok": res.get("status") == "ok", "cloud": cloudinary.config().cloud_name}
+        import cloudinary.uploader
+        out = {"cloud": cloudinary.config().cloud_name}
+        try:
+            out["login"] = "ok" if cloudinary.api.ping().get("status") == "ok" else "failed"
+        except Exception as e:
+            out["login"] = _scrub(f"{type(e).__name__}: {e}")
+        try:  # a real tiny upload, deleted straight away
+            res = cloudinary.uploader.upload(b"aapke-liye self-check", resource_type="raw",
+                                             folder="aapke-liye/selfcheck", public_id="selfcheck", overwrite=True)
+            out["upload"] = "ok" if res.get("secure_url") else "no URL returned"
+            try:
+                cloudinary.uploader.destroy(res.get("public_id"), resource_type="raw", invalidate=True)
+            except Exception:
+                pass
+        except Exception as e:
+            out["upload"] = _scrub(f"{type(e).__name__}: {e}")
+        last = image_storage.LAST_UPLOAD_ERROR
+        if last.get("error"):
+            out["last_app_upload_error"] = _scrub(last["error"])
+            out["last_app_upload_error_at"] = last.get("at")
+        out["ok"] = out.get("upload") == "ok"
+        return out
     except Exception as e:
         return {"ok": False, "error": _scrub(f"{type(e).__name__}: {e}")}
 
