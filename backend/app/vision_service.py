@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 def _call_gemini_vision(parts: List[Dict[str, Any]]) -> Optional[str]:
     """Calls Gemini with configured vision fallback models."""
     for model in config.GEMINI_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={config.GEMINI_API_KEY}"
+        url, headers, relay_timeout = config.gemini_request(model)
         body = {
             "contents": [{"parts": parts}],
             "generationConfig": {"response_mime_type": "application/json", "temperature": 0.1},
@@ -29,9 +29,9 @@ def _call_gemini_vision(parts: List[Dict[str, Any]]) -> Optional[str]:
             req = urllib.request.Request(
                 url,
                 data=json.dumps(body).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers=headers,
             )
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=relay_timeout or 25) as resp:
                 res = json.loads(resp.read().decode("utf-8"))
                 candidates = res.get("candidates", [])
                 if candidates:

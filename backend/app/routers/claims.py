@@ -49,6 +49,7 @@ def _recalculate_claim(claim: Dict[str, Any]):
 
 @router.post("", status_code=201)
 async def create_claim(body: ClaimCreate):
+    ai_service.wake_ai_helper()
     token = id_gen.new_token()
     token_hash = id_gen.hash_token(token)
     claim_id = id_gen.generate_claim_id()

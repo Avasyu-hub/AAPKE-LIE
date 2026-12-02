@@ -13,7 +13,7 @@ import logging
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
-from .. import config, digilocker, doc_fetch, id_gen, image_storage, capture_proof
+from .. import ai_service, config, digilocker, doc_fetch, id_gen, image_storage, capture_proof
 from ..db import db
 
 log = logging.getLogger(__name__)
@@ -36,6 +36,7 @@ def _get_household_with_auth(household_id: str, x_household_token: Optional[str]
 
 @router.post("/households", status_code=201)
 async def create_household():
+    ai_service.wake_ai_helper()
     hh_id = id_gen.generate_household_id()
     token = id_gen.new_token()
     token_hash = id_gen.hash_token(token)

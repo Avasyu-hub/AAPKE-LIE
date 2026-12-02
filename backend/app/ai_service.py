@@ -71,7 +71,7 @@ Extract or update the claim details in valid JSON with this exact schema:
 def _call_gemini(parts: List[Dict[str, Any]]) -> Optional[str]:
     """Calls Gemini with configured fallback models."""
     for model in config.GEMINI_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={config.GEMINI_API_KEY}"
+        url, headers, relay_timeout = config.gemini_request(model)
         body = {
             "contents": [{"parts": parts}],
             "generationConfig": {"response_mime_type": "application/json", "temperature": 0.2},
@@ -80,9 +80,9 @@ def _call_gemini(parts: List[Dict[str, Any]]) -> Optional[str]:
             req = urllib.request.Request(
                 url,
                 data=json.dumps(body).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers=headers,
             )
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            with urllib.request.urlopen(req, timeout=relay_timeout or 20) as resp:
                 res = json.loads(resp.read().decode("utf-8"))
                 candidates = res.get("candidates", [])
                 if candidates:
@@ -235,3 +235,25 @@ def _rule_based_fallback(text: str, existing_fields: Optional[Dict[str, Any]], l
         "follow_up_questions": [_default_question(missing[0], language)] if missing else [],
         "ai_state": {},
     }
+
+
+_last_wake = [0.0]
+
+
+def wake_ai_helper() -> None:
+    """The free AI helper sleeps after 15 idle minutes and takes ~1 minute to wake. Called when a
+    family starts a claim (before any AI is needed) so it is awake by the time they speak or take
+    photos. Fire-and-forget, at most once every 5 minutes."""
+    import threading
+    import time
+    if not (config.AI_RELAY_URL and config.AI_RELAY_SECRET) or time.time() - _last_wake[0] < 300:
+        return
+    _last_wake[0] = time.time()
+
+    def _ping():
+        try:
+            urllib.request.urlopen(f"{config.AI_RELAY_URL}/ping", timeout=90).read()
+        except Exception as e:
+            log.info("AI helper wake-up ping failed: %s", e)
+
+    threading.Thread(target=_ping, daemon=True).start()

@@ -222,7 +222,7 @@ async def read_document_fields(data: bytes, content_type: str) -> Dict[str, Any]
     PDF's own text layer."""
     fields: Dict[str, Any] = {}
     method = None
-    if config.GEMINI_API_KEY and len(data) < 15_000_000:
+    if config.AI_ENABLED and len(data) < 15_000_000:
         mime = (content_type or "application/pdf").split(";")[0]
         if mime == "application/octet-stream":
             mime = "application/pdf" if data[:4] == b"%PDF" else "image/jpeg"

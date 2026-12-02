@@ -39,6 +39,24 @@ PROJECT_NAME = "aapke liye"
 
 # Gemini AI API Keys
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+# AI helper ("relay"): a tiny server in a Gemini-supported region (backend/relay, e.g. Render Oregon).
+# Google refuses Gemini requests from some server locations (Render Singapore), so when AI_RELAY_URL
+# is set every Gemini request goes through the helper, which holds its own Gemini key.
+AI_RELAY_URL = os.getenv("AI_RELAY_URL", "").strip().rstrip("/")
+AI_RELAY_SECRET = os.getenv("AI_RELAY_SECRET", "").strip()
+AI_ENABLED = bool(GEMINI_API_KEY or (AI_RELAY_URL and AI_RELAY_SECRET))
+
+
+def gemini_request(model: str):
+    """(url, headers, timeout_s) for one Gemini generateContent call, direct or through the AI helper.
+    The helper may be asleep (free hosting), so its first answer can take up to a minute."""
+    if AI_RELAY_URL and AI_RELAY_SECRET:
+        return (f"{AI_RELAY_URL}/v1beta/models/{model}:generateContent",
+                {"Content-Type": "application/json", "X-Relay-Secret": AI_RELAY_SECRET}, 90)
+    return (f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}",
+            {"Content-Type": "application/json"}, None)
+
+
 GEMINI_MODELS = [
     m.strip() for m in os.getenv("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.8-flash").split(",")
 ]

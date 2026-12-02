@@ -68,7 +68,7 @@ def _scrub(text: str) -> str:
     """Removes anything secret from an error message before it is shown publicly."""
     text = str(text)
     m = _re.match(r"\s*(?:CLOUDINARY_URL=)?cloudinary://([^:]+):([^@]+)@", config.CLOUDINARY_URL or "")
-    for secret in ((m.group(1) if m else ""), (m.group(2) if m else ""), config.GEMINI_API_KEY, config.CLOUDINARY_URL, getattr(config, "CLOUDINARY_API_SECRET", ""),
+    for secret in ((m.group(1) if m else ""), (m.group(2) if m else ""), config.GEMINI_API_KEY, config.AI_RELAY_SECRET, config.CLOUDINARY_URL, getattr(config, "CLOUDINARY_API_SECRET", ""),
                    getattr(config, "CLOUDINARY_API_KEY", "")):
         if secret and len(secret) > 6:
             text = text.replace(secret, "***")
@@ -80,15 +80,15 @@ def _scrub(text: str) -> str:
 
 
 def _check_gemini():
-    if not config.GEMINI_API_KEY:
-        return {"ok": False, "error": "GEMINI_API_KEY is not set"}
+    if not config.AI_ENABLED:
+        return {"ok": False, "error": "GEMINI_API_KEY (or AI_RELAY_URL + AI_RELAY_SECRET) is not set"}
     out = {}
     for model in config.GEMINI_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={config.GEMINI_API_KEY}"
+        url, headers, relay_timeout = config.gemini_request(model)
         body = {"contents": [{"parts": [{"text": "Reply with the single word OK"}]}]}
-        req = _ureq.Request(url, data=_json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        req = _ureq.Request(url, data=_json.dumps(body).encode(), headers=headers)
         try:
-            with _ureq.urlopen(req, timeout=20) as r:
+            with _ureq.urlopen(req, timeout=relay_timeout or 20) as r:
                 r.read()
             out[model] = "ok"
         except _uerr.HTTPError as e:
@@ -99,7 +99,8 @@ def _check_gemini():
                 out[model] = _scrub(f"HTTP {e.code}")
         except Exception as e:
             out[model] = _scrub(f"{type(e).__name__}: {e}")
-    return {"ok": any(v == "ok" for v in out.values()), "models": out}
+    return {"ok": any(v == "ok" for v in out.values()), "models": out,
+            "via": "AI helper " + config.AI_RELAY_URL if config.AI_RELAY_URL and config.AI_RELAY_SECRET else "direct"}
 
 
 def _check_cloudinary():
