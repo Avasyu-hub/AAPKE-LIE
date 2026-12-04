@@ -224,36 +224,56 @@ export const Claim: React.FC = () => {
     silenceRef.current = { timer: null, ctx: null };
   };
 
-  /** Hands-free: stop 2 s after the person stops talking; give up (send nothing) if nobody speaks
-   *  within 8 s; never record more than 60 s. */
+  /** Hands-free listening, tuned for real phones and real villages:
+   *  - first 0.6 s: measures the background noise, so a noisy place does not count as "talking"
+   *    and a soft voice still counts (the bar is set relative to that noise, not fixed);
+   *  - "talking" needs about 0.3 s of voice, so a cough, a click or the end of the app's own question
+   *    does not start the 'stopped talking' countdown;
+   *  - stops 3 s after the person stops (people pause to think, elderly people more);
+   *  - if nobody speaks within 12 s, nothing is sent; never more than 90 s. */
   const watchSilence = (stream: MediaStream) => {
     try {
       const Ctx: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
       const ctx = new Ctx();
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
+      analyser.fftSize = 2048;
       ctx.createMediaStreamSource(stream).connect(analyser);
-      const buf = new Uint8Array(analyser.fftSize);
+      const buf = new Float32Array(analyser.fftSize);
       const started = Date.now();
+      const noise: number[] = [];
+      let floor = 0.01;
+      let voiceMs = 0;
       let heard = false;
       let quietSince = Date.now();
+      const STEP = 100;
       const timer = setInterval(() => {
-        analyser.getByteTimeDomainData(buf);
-        let peak = 0;
-        for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
         const now = Date.now();
-        if (peak > 14) {
-          heard = true;
-          quietSince = now;
+        if (now - started < 600) { // learn the background noise
+          noise.push(rms);
+          floor = Math.max(0.004, noise.reduce((a, b) => a + b, 0) / noise.length);
+          return;
         }
-        if ((heard && now - quietSince > 2000) || now - started > 60000) {
+        const loud = rms > Math.max(floor * 2.2, 0.012);
+        if (loud) {
+          voiceMs += STEP;
+          if (voiceMs >= 300) heard = true;
+          quietSince = now;
+        } else {
+          voiceMs = Math.max(0, voiceMs - STEP);
+          if (!heard) floor = floor * 0.95 + rms * 0.05; // keep learning while waiting
+        }
+        if ((heard && now - quietSince > 3000) || now - started > 90000) {
           stopRecording();
-        } else if (!heard && now - started > 8000) {
+        } else if (!heard && now - started > 12000) {
           discardRef.current = true;
           setNoSpeech(true);
           stopRecording();
         }
-      }, 150);
+      }, STEP);
       silenceRef.current = { timer, ctx };
     } catch {
       // no audio analysis on this phone: the person taps STOP
@@ -269,8 +289,16 @@ export const Claim: React.FC = () => {
     discardRef.current = false;
     audioChunksRef.current = [];
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      // Clean, phone-call style audio: one channel, echo of the app's own voice removed,
+      // background noise reduced and quiet voices raised.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
+        .find((m) => (window as any).MediaRecorder?.isTypeSupported?.(m));
+      const mediaRecorder = type
+        ? new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 48000 })
+        : new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       if (auto) watchSilence(stream);
 
@@ -283,7 +311,8 @@ export const Claim: React.FC = () => {
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
         if (discardRef.current) return; // nobody spoke: send nothing
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        // label the audio with the format this phone really recorded (iPhones record mp4, not webm)
+        const audioBlob = new Blob(audioChunksRef.current, { type: (mediaRecorder.mimeType || 'audio/webm').split(';')[0] });
         await processAudioSubmission(audioBlob);
       };
 
@@ -538,7 +567,10 @@ export const Claim: React.FC = () => {
     }
     if (!iv.question) return;
     const listen = () => {
-      if (handsFreeRef.current && !recordingRef.current) void startRecording(true);
+      // short gap after the question, so the end of the app's own voice is not recorded
+      setTimeout(() => {
+        if (handsFreeRef.current && !recordingRef.current) void startRecording(true);
+      }, 450);
     };
     // listen after the question is read, and also if this phone cannot read it aloud
     speakText(iv.question, i18n.language, listen, listen);

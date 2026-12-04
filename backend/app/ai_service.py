@@ -115,7 +115,18 @@ async def process_audio_claim(audio_bytes: bytes, mime_type: str, language: str,
     lang_name = LANGUAGE_NAMES.get(language, "English")
     b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
 
-    prompt = f"Listen carefully to this audio recording of a disaster victim in India speaking in {lang_name}.\n" + _build_prompt(
+    listen = (
+        f"Listen carefully to this audio recording of a disaster victim in India. They chose {lang_name}, but may "
+        "mix in Hindi, English or a local dialect, speak softly, pause, or have background noise (rain, wind, "
+        "people, animals, a phone speaker).\n"
+        "STEP 1 - put in \"transcript\" exactly what they said, word for word, in the script of the language they "
+        "spoke (not a translation). Take extra care with names, village/district names and numbers. Ignore the "
+        "app's own question if it is audible at the start. Write [unclear] for words you cannot make out - never "
+        "guess a name, place or number. If nobody speaks, the transcript is empty.\n"
+        "STEP 2 - fill the fields only from what was clearly said; leave a field unchanged if its words were "
+        "[unclear].\n"
+    )
+    prompt = listen + _build_prompt(
         "(From audio attachment)", existing_json, language, lang_name, asked
     )
 
