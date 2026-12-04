@@ -1,0 +1,17 @@
+{
+  "_note": "Starter list of trusted places the daily scheme finder reads (backend/app/scheme_discovery.py). Each run reads the page, then up to 8 links on it that mention relief, ex-gratia, compensation, scheme, flood, cyclone... Add or switch off sources on the officer screen (Schemes -> Sources) without changing code. The run log shows which sources fail, so this list can be corrected over time.",
+  "sources": [
+    {"name": "PIB press releases (English)", "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3", "kind": "rss"},
+    {"name": "National Disaster Management Authority", "url": "https://ndma.gov.in/"},
+    {"name": "PM Fasal Bima Yojana (crop insurance)", "url": "https://pmfby.gov.in/"},
+    {"name": "PM Awaas Yojana - Gramin", "url": "https://pmayg.nic.in/"},
+    {"name": "West Bengal Disaster Management Dept.", "url": "https://wbdmd.gov.in/", "states": ["West Bengal"]},
+    {"name": "Odisha Special Relief Commissioner", "url": "https://srcodisha.nic.in/", "states": ["Odisha"]},
+    {"name": "Assam State Disaster Management Authority", "url": "https://asdma.assam.gov.in/", "states": ["Assam"]},
+    {"name": "Bihar Disaster Management Dept.", "url": "https://disastermgmt.bih.nic.in/", "states": ["Bihar"]},
+    {"name": "Kerala State Disaster Management Authority", "url": "https://sdma.kerala.gov.in/", "states": ["Kerala"]},
+    {"name": "Tamil Nadu State Disaster Management Authority", "url": "https://tnsdma.tn.gov.in/", "states": ["Tamil Nadu"]},
+    {"name": "Goonj (NGO relief)", "url": "https://goonj.org/"},
+    {"name": "SEEDS India (NGO rebuilding)", "url": "https://www.seedsindia.org/"}
+  ]
+}

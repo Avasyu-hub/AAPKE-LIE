@@ -1596,6 +1596,8 @@ export const Claim: React.FC = () => {
               <SchemeList
                 schemes={claim.relief?.may_also_qualify || []}
                 onDownloadForm={DEMO_MODE ? undefined : handleDownloadPdf}
+                autoRead
+                place={{ state: claim.fields?.state, district: claim.fields?.district }}
               />
             </div>
           )}

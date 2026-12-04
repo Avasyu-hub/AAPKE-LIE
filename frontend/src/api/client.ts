@@ -8,6 +8,7 @@
 // When offline, transparently falls back to IndexedDB local claim storage & queue.
 import * as mock from './mockClient';
 import i18n from '../i18n';
+import type { LiveScheme, SchemeCandidate, SchemeSource } from '../types/api';
 // In-app sealing helper (WebCrypto)
 import * as mesh from '../utils/mesh.js';
 import * as relay from '../utils/meshNative';
@@ -1478,4 +1479,60 @@ export async function prepareRelay(): Promise<void> {
   } catch {
     // offline and never configured: the Mesh page explains what to do
   }
+}
+
+// ---------- relief schemes: discovery review, providers, community reports ----------
+
+export async function getSchemeQueue(status = 'pending'): Promise<{ items: SchemeCandidate[]; count: number }> {
+  return request(`/staff/schemes/queue?status=${encodeURIComponent(status)}`, { staff: true });
+}
+export async function approveScheme(id: string, edits?: Record<string, unknown>): Promise<{ scheme: LiveScheme }> {
+  return request(`/staff/schemes/${encodeURIComponent(id)}/approve`, { method: 'POST', staff: true, body: JSON.stringify({ edits: edits || null }) });
+}
+export async function rejectScheme(id: string, reason: string): Promise<void> {
+  await request(`/staff/schemes/${encodeURIComponent(id)}/reject`, { method: 'POST', staff: true, body: JSON.stringify({ reason }) });
+}
+export async function getLiveSchemes(): Promise<{ items: LiveScheme[] }> {
+  return request('/staff/schemes/live', { staff: true });
+}
+export async function closeLiveScheme(code: string, reason: string): Promise<void> {
+  await request(`/staff/schemes/live/${encodeURIComponent(code)}/close`, { method: 'POST', staff: true, body: JSON.stringify({ reason }) });
+}
+export async function getSchemeSources(): Promise<{ sources: SchemeSource[]; run: Record<string, any>; running: boolean }> {
+  return request('/staff/schemes/sources', { staff: true });
+}
+export async function saveSchemeSource(url: string, name: string, disabled = false): Promise<void> {
+  await request('/staff/schemes/sources', { method: 'POST', staff: true, body: JSON.stringify({ url, name, disabled }) });
+}
+export async function runSchemeSearch(): Promise<void> {
+  await request('/staff/schemes/discover/run', { method: 'POST', staff: true });
+}
+
+/** A government office, insurer or NGO posts its own scheme (reviewed before families see it). */
+export async function postProviderScheme(payload: Record<string, unknown>, file?: File | null): Promise<{ provider_id: string; edit_code: string }> {
+  const fd = new FormData();
+  fd.append('payload', JSON.stringify(payload));
+  if (file) fd.append('file', file);
+  return request('/schemes/provider', { method: 'POST', body: fd });
+}
+export async function getProviderScheme(pid: string, code: string): Promise<{ organisation: string; review_status?: string; reason?: string; live: LiveScheme | null }> {
+  return request(`/schemes/provider/${encodeURIComponent(pid)}`, { headers: { 'X-Provider-Code': code } });
+}
+export async function updateProviderScheme(pid: string, code: string, changes: Record<string, unknown>): Promise<{ status: string }> {
+  return request(`/schemes/provider/${encodeURIComponent(pid)}/update`, { method: 'POST', headers: { 'X-Provider-Code': code }, body: JSON.stringify({ changes }) });
+}
+export async function closeProviderScheme(pid: string, code: string): Promise<void> {
+  await request(`/schemes/provider/${encodeURIComponent(pid)}/close`, { method: 'POST', headers: { 'X-Provider-Code': code } });
+}
+
+/** "Tell us about a relief": a villager reports relief they heard about (checked by an officer first). */
+export async function reportRelief(r: { text?: string; audio?: Blob | null; photo?: File | null; language: string; state?: string; district?: string }): Promise<void> {
+  const fd = new FormData();
+  fd.append('text', r.text || '');
+  fd.append('language', r.language);
+  fd.append('state', r.state || '');
+  fd.append('district', r.district || '');
+  if (r.audio) fd.append('audio', r.audio, 'report.webm');
+  if (r.photo) fd.append('photo', r.photo);
+  await request('/schemes/report', { method: 'POST', body: fd });
 }

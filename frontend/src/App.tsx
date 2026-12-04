@@ -10,6 +10,7 @@ import Official from './pages/Official';
 import Prepare from './pages/Prepare';
 import Mesh from './pages/Mesh';
 import Confirm from './pages/Confirm';
+import PostScheme from './pages/PostScheme';
 import { OfflineBanner } from './components/OfflineBanner';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { A11yProvider } from './utils/accessibility';
@@ -39,6 +40,7 @@ const App: React.FC = () => {
             <Route path="/prepare" element={<Prepare />} />
             <Route path="/mesh" element={<Mesh />} />
             <Route path="/confirm/:token" element={<Confirm />} />
+            <Route path="/post-scheme" element={<PostScheme />} />
           </Routes>
         </main>
         <Footer />

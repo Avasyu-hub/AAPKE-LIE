@@ -346,7 +346,8 @@
     "team": "Team Avyaan · IEM Kolkata",
     "dpdpTitle": "Digital Personal Data Protection (DPDP) Act Note:",
     "dpdpBody": "Your speech recordings, photos, and personal information are encrypted on-device, handled in accordance with Indian DPDP standards, and used strictly to generate your official government SDRF relief dossier.",
-    "compliance": "Free public relief service for every flood-affected family. Compliant with MHA 2022–26 SDRF / NDRF norms."
+    "compliance": "Free public relief service for every flood-affected family. Compliant with MHA 2022–26 SDRF / NDRF norms.",
+    "postScheme": "For offices, insurers and NGOs: post a relief scheme"
   },
   "waveform": {
     "aria": "Sound recording active waveform"
@@ -492,7 +493,43 @@
     "ready": "Already saved in your vault",
     "openSite": "Open official site",
     "call": "Call",
-    "downloadForm": "Download pre-filled form (PDF)"
+    "downloadForm": "Download pre-filled form (PDF)",
+    "csr": "Company relief (CSR)",
+    "insurer": "Insurance company",
+    "district": "District administration",
+    "area_district": "For your district",
+    "area_state": "For your state",
+    "area_national": "All India",
+    "area_nearby": "For another district in your state: check if your village is included",
+    "badge_official": "Official source",
+    "badge_provider": "Verified by provider",
+    "badge_checked": "Checked by Aapke Liye",
+    "speak_intro": "You may get {{n}} more schemes.",
+    "speak_item": "{{i}}. {{name}}, from {{by}}.",
+    "speak_amount": "Up to {{amount}} rupees.",
+    "speak_ready": "You already have {{n}} of the papers needed.",
+    "speak_nearby": "This is for another district in your state; check whether your village is included.",
+    "listen": "Listen",
+    "resume": "Continue",
+    "pause": "Pause",
+    "repeat": "Repeat",
+    "next": "Next",
+    "deadline": "Apply by {{date}}",
+    "source": "Source",
+    "checked_today": "Last checked today",
+    "checked_days": "Last checked {{n}} days ago",
+    "report_open": "Heard about other relief? Tell us",
+    "report_title": "Tell us about a relief",
+    "report_help": "For example from the panchayat, block office, a notice board or an NGO camp. We check it before telling anyone.",
+    "report_placeholder": "What did you hear? Who gives it, how much, and for whom?",
+    "report_record": "Speak instead",
+    "report_recorded": "Voice recorded (record again)",
+    "report_stop": "Stop recording",
+    "report_photo": "Add photo of the notice",
+    "report_send": "Send",
+    "report_sent": "Thank you. A person will check this before anyone is told about it.",
+    "report_error": "Could not send. Please try again.",
+    "cancel": "Close"
   },
   "docs": {
     "aadhaar": "Aadhaar card",
@@ -501,7 +538,10 @@
     "bank_passbook": "Bank passbook",
     "house_ownership": "House ownership proof",
     "voter_id": "Voter ID",
-    "death_certificate": "Death certificate"
+    "death_certificate": "Death certificate",
+    "damage_photo": "Damage photo",
+    "fir_or_report": "Police / official report",
+    "crop_insurance_policy": "Crop insurance policy"
   },
   "digilocker": {
     "title": "DigiLocker",

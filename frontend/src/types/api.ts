@@ -249,7 +249,18 @@ export interface ReliefSummary {
 export interface OtherScheme {
   scheme_code: string;
   scheme_name?: string;
-  provider?: 'govt_central' | 'govt_state' | 'ngo';
+  provider?: 'govt_central' | 'govt_state' | 'govt_district' | 'insurer' | 'ngo' | 'csr';
+  /** catalogue = hand-made list; official = found on a .gov.in/.nic.in site; provider = posted by
+   *  the provider; checked = found elsewhere and checked by an officer */
+  badge?: 'catalogue' | 'official' | 'provider' | 'checked';
+  /** district = the family's own district; state; national; nearby = another district of their state */
+  area_match?: 'district' | 'state' | 'national' | 'nearby';
+  amount_text?: string | null;
+  source_url?: string;
+  last_checked?: string | null;
+  deadline?: string | null;
+  how_to_apply?: string | null;
+  districts?: string[];
   run_by?: string;
   description?: string; // in the claim's language
   estimated_amount?: number | null;
@@ -368,4 +379,68 @@ export interface SealedClaimEnvelope {
   receipt?: string; // set only from a real Member 3 receipt
   receipt_verified?: boolean; // Ed25519 signature checked
   delivery_status?: string; // submitted | draft | draft_missing_details | duplicate
+}
+
+/** Officer review queue item (backend/app/scheme_discovery.py). */
+export interface SchemeDraft {
+  name: string | null;
+  run_by?: string | null;
+  provider?: string;
+  disaster_types?: string[];
+  loss_categories?: string[];
+  states?: string[];
+  districts?: string[];
+  amount_min?: number | null;
+  amount_max?: number | null;
+  amount_text?: string | null;
+  who_qualifies?: string | null;
+  how_to_apply?: string | null;
+  documents?: string[];
+  deadline?: string | null;
+  helpline?: string | null;
+  apply_url?: string | null;
+  summary?: Record<string, string>;
+}
+
+export interface SchemeCandidate {
+  id: string;
+  kind: 'new' | 'update';
+  origin: 'discovered' | 'provider' | 'community';
+  status: 'pending' | 'approved' | 'rejected';
+  trust: 'official' | 'unverified' | 'provider' | 'community';
+  scheme: SchemeDraft;
+  sources: { url: string; title?: string; trusted?: boolean; seen_at?: string }[];
+  flags: string[];
+  reports: number;
+  diff?: Record<string, [unknown, unknown]>;
+  organisation?: string;
+  contact?: Record<string, string>;
+  proof?: { url: string; name: string } | null;
+  report?: { transcript?: string; photo?: string | null; state?: string; district?: string; language?: string };
+  created_at: string;
+  updated_at?: string;
+  reason?: string;
+}
+
+export interface LiveScheme extends SchemeDraft {
+  code: string;
+  origin: string;
+  badge: string;
+  status: 'active' | 'closed';
+  sources: { url: string; title?: string }[];
+  last_checked?: string;
+  approved_by?: string;
+  approved_at?: string;
+}
+
+export interface SchemeSource {
+  url: string;
+  name: string;
+  official: boolean;
+  status?: string | null;
+  error?: string | null;
+  last_try?: string | null;
+  changed_at?: string | null;
+  schemes_found?: number | null;
+  disabled?: boolean;
 }

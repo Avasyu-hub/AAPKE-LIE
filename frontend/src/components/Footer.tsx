@@ -1,7 +1,8 @@
 // src/components/Footer.tsx
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ShieldCheck, HeartHandshake } from 'lucide-react';
+import { ShieldCheck, HeartHandshake, Megaphone } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 export const Footer: React.FC = () => {
   const { t } = useTranslation();
@@ -41,6 +42,10 @@ export const Footer: React.FC = () => {
           <HeartHandshake size={22} style={{ color: '#F2F6F7' }} />
           <span>{t('footer.team', 'Team Avyaan · IEM Kolkata')}</span>
         </div>
+
+        <Link to="/post-scheme" style={{ color: '#FFFFFF', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <Megaphone size={18} /> {t('footer.postScheme', 'For offices, insurers and NGOs: post a relief scheme')}
+        </Link>
 
         <div
           className="footer-dpdp"

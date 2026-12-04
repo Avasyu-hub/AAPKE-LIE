@@ -77,6 +77,7 @@ class FirestoreDatabase:
         self._audit_head_cache: Optional[Dict[str, Any]] = None
         self._memory_areas: Dict[str, Dict[str, Any]] = {}
         self._memory_meta: Dict[str, Dict[str, Any]] = {}
+        self._memory_docs: Dict[str, Dict[str, Dict[str, Any]]] = {}  # generic collections (schemes...)
 
     def get_client(self) -> Optional[firestore.Client]:
         if self._client is not None:
@@ -231,6 +232,58 @@ class FirestoreDatabase:
             except Exception as e:
                 log.error("Firestore set_meta failed: %s", e)
         self._memory_meta[key] = dict(data)
+
+    # ---------------- Generic small collections (schemes, review queue, sources) ----------------
+    @staticmethod
+    def _doc_id(doc_id: str) -> str:
+        return str(doc_id).replace("/", "_")[:1400]
+
+    def save_doc(self, collection: str, doc_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        client = self.get_client()
+        if client:
+            try:
+                client.collection(collection).document(self._doc_id(doc_id)).set(data)
+            except Exception as e:
+                log.error("Firestore save_doc(%s) failed: %s", collection, e)
+        self._memory_docs.setdefault(collection, {})[doc_id] = dict(data)
+        return data
+
+    def get_doc(self, collection: str, doc_id: str) -> Optional[Dict[str, Any]]:
+        client = self.get_client()
+        if client:
+            try:
+                doc = client.collection(collection).document(self._doc_id(doc_id)).get()
+                if doc.exists:
+                    return doc.to_dict()
+            except Exception as e:
+                log.error("Firestore get_doc(%s) failed: %s", collection, e)
+        got = self._memory_docs.get(collection, {}).get(doc_id)
+        return dict(got) if got else None
+
+    def list_docs(self, collection: str, field: Optional[str] = None, value: Any = None,
+                  limit: int = 2000) -> List[Dict[str, Any]]:
+        client = self.get_client()
+        if client:
+            try:
+                q = client.collection(collection)
+                if field:
+                    q = q.where(field, "==", value)
+                return [d.to_dict() for d in q.limit(limit).stream()]
+            except Exception as e:
+                log.error("Firestore list_docs(%s) failed: %s", collection, e)
+        docs = list(self._memory_docs.get(collection, {}).values())
+        if field:
+            docs = [d for d in docs if d.get(field) == value]
+        return [dict(d) for d in docs[:limit]]
+
+    def delete_doc(self, collection: str, doc_id: str):
+        client = self.get_client()
+        if client:
+            try:
+                client.collection(collection).document(self._doc_id(doc_id)).delete()
+            except Exception as e:
+                log.error("Firestore delete_doc(%s) failed: %s", collection, e)
+        self._memory_docs.get(collection, {}).pop(doc_id, None)
 
     # ---------------- Mesh Envelopes & Receipts ----------------
     def save_mesh_envelope(self, claim_id: str, envelope: Dict[str, Any]):

@@ -1,0 +1,22 @@
+# Once a day, asks the server to look for new relief schemes (backend/app/scheme_discovery.py):
+# trusted government / insurer / NGO sources plus a Google search for fresh announcements. What it
+# finds waits in the officers' review queue; nothing reaches families until a person approves it.
+# The server runs the search at most once every ~20 hours, whatever calls it.
+name: Find new relief schemes
+
+on:
+  schedule:
+    - cron: "43 1 * * *"   # 07:13 India time
+  workflow_dispatch:
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the daily scheme search on the server
+        env:
+          SERVER: ${{ vars.APP_SERVER_URL || 'https://aapke-liye.onrender.com' }}
+        run: |
+          curl -sS --max-time 120 --retry 2 --retry-delay 20 -X POST "$SERVER/schemes/discover/run" -o out.json -w "HTTP %{http_code}\n"
+          head -c 1500 out.json; echo

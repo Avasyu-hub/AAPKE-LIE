@@ -4,6 +4,7 @@ import { AreaCheckBadge } from '../components/AreaCheckBadge';
 import { TrustPanel } from '../components/TrustPanel';
 import { PhotoEvidence } from '../components/PhotoEvidence';
 import { PatternAlerts } from '../components/PatternAlerts';
+import { SchemeReview } from '../components/SchemeReview';
 // src/pages/Official.tsx
 import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
@@ -368,6 +369,9 @@ export const Official: React.FC = () => {
 
           {/* Village pattern alerts (organised fraud shows across claims) */}
           {!DEMO_MODE && <PatternAlerts onOpenClaim={handleSelectClaim} />}
+
+          {/* Relief schemes found / posted / reported: approved here before families see them */}
+          {!DEMO_MODE && <SchemeReview />}
 
           {/* Priority List (Elderly, Disabled, Single Mothers) */}
           <div className="card-soft" style={{ padding: '26px' }}>
