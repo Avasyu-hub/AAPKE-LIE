@@ -5,6 +5,7 @@ import { TrustPanel } from '../components/TrustPanel';
 import { PhotoEvidence } from '../components/PhotoEvidence';
 import { PatternAlerts } from '../components/PatternAlerts';
 import { SchemeReview } from '../components/SchemeReview';
+import { ReraiseReply } from '../components/ReraiseReply';
 // src/pages/Official.tsx
 import { SchemeList } from '../components/SchemeList';
 import React, { useState, useEffect } from 'react';
@@ -445,6 +446,12 @@ export const Official: React.FC = () => {
                             {t('trust.chip', { score: c.trust.score, defaultValue: `Trust ${c.trust.score}` })}
                           </span>
                         )}
+                        {c.reraised && (
+                          <span title={t('reraise.badgeTitle', 'The family asked why this claim is stuck')}
+                            style={{ fontSize: '0.78rem', fontWeight: 900, padding: '3px 10px', borderRadius: 999, backgroundColor: '#FFE8DE', color: '#B4421D' }}>
+                            {t('reraise.badge', 'Re-raised')}
+                          </span>
+                        )}
                         <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 700 }}>{c.id}</span>
                       </span>
                     </div>
@@ -560,6 +567,9 @@ export const Official: React.FC = () => {
                 Status: {selectedClaim.status}
               </span>
             </div>
+
+            {/* The family asked why it is stuck: their message, and the reply box */}
+            <ReraiseReply claim={selectedClaim} onReplied={() => handleSelectClaim(selectedClaim.id)} />
 
             {/* One trust score with every reason, and the evidence behind it */}
             <TrustPanel claim={selectedClaim} onChange={(c) => setSelectedClaim(c as StaffClaimOut)} />

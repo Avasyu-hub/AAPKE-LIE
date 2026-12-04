@@ -12,7 +12,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import (
-    HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    HRFlowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 )
 
 from . import config
@@ -215,20 +215,20 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
             story.append(Paragraph(line, cell_style))
         story.append(Spacer(1, 10))
 
-    # 6. Attached Photos Evidence
+    # 6. Attached photos: every photo as a picture, with where/when it was taken, the automatic
+    # checks, its fingerprint and a QR code that opens the full-size original.
     photos = claim.get("photos", [])
     if photos:
         story.append(Paragraph("4. FIELD SURVEY PHOTOGRAPHIC EVIDENCE (GEO-TAGGED)", heading_style))
-        photo_info = []
-        for i, p in enumerate(photos[:3], 1):
-            ver = p.get("verification", {})
-            gps_str = f"Lat: {p.get('lat', 'N/A')}, Lon: {p.get('lon', 'N/A')}" if p.get("lat") else "Location: Site Geo-stamped"
-            status_str = (f"Damage: {ver['damage_level'].title()} ({round(float(ver.get('damage_score') or 0)*100)}%)" if ver.get('damage_level') else "Damage: to be assessed by officer")
-            notes = " ".join(ver.get("notes", ["Visual damage verified"]))
-            photo_info.append(Paragraph(f"<b>Photo #{i}:</b> {gps_str} · {status_str}<br/><i>Notes:</i> {notes}", cell_style))
-            photo_info.append(Spacer(1, 4))
-        story.extend(photo_info)
-        story.append(Spacer(1, 8))
+        story.append(Paragraph(
+            f"{len(photos)} photo(s), taken in the Aapke Liye camera. Scan a QR code to open the full-size original; "
+            "its SHA-256 fingerprint must match the one printed here.", cell_style))
+        story.append(Spacer(1, 6))
+        for i, p in enumerate(photos, 1):
+            story.append(_photo_block(i, p, photo_files[i - 1] if photo_files and i - 1 < len(photo_files) else None,
+                                      cell_style))
+            story.append(Spacer(1, 8))
+        story.append(Spacer(1, 4))
 
     # 7. Declaration & Signatures
     story.append(Paragraph("5. STATUTORY DECLARATION & VERIFICATION STAMP", heading_style))
@@ -239,7 +239,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
     sign_data = [
         [
             Paragraph("<b>Applicant Signature / Thumb Impression:</b><br/><br/>___________________________________", cell_style),
-            Paragraph("<b>Aapke Liye AI Verification Stamp:</b><br/>✓ Cryptographically Sealed & Verified<br/>✓ DigiLocker / PostGIS Linked<br/>✓ Registered with SDMA Portal", cell_style),
+            Paragraph(_stamp(claim), cell_style),
         ]
     ]
     sign_table = Table(sign_data, colWidths=[270, 270])
@@ -252,3 +252,155 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
 
     doc.build(story)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------------- photos
+MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
+
+def _photo_url(p: Dict[str, Any]) -> str:
+    url = str(p.get("url") or "")
+    if url.startswith("/"):
+        url = f"{config.PUBLIC_BASE_URL}{url}" if config.PUBLIC_BASE_URL else ""
+    return url if url.startswith(("http://", "https://")) else ""
+
+
+def photo_bytes(p: Dict[str, Any]) -> Optional[bytes]:
+    """The photo file: from this server's disk, else downloaded from its storage link."""
+    path = p.get("path")
+    try:
+        if path and Path(path).exists():
+            return Path(path).read_bytes()
+    except Exception:
+        pass
+    url = _photo_url(p)
+    if url:
+        try:
+            import urllib.request
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "aapke-liye-pdf"}), timeout=15) as r:
+                data = r.read(MAX_PHOTO_BYTES + 1)
+            return data if len(data) <= MAX_PHOTO_BYTES else None
+        except Exception as e:
+            log.warning("Could not load photo %s for the PDF: %s", p.get("id"), e)
+    return None
+
+
+def _thumb(data: bytes, max_w: float, max_h: float) -> Optional[Image]:
+    """Small JPEG copy for the PDF (keeps the file light), turned the right way up."""
+    try:
+        from PIL import Image as PILImage, ImageOps
+        im = ImageOps.exif_transpose(PILImage.open(io.BytesIO(data))).convert("RGB")
+        im.thumbnail((900, 900))
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=72)
+        w, h = im.size
+        scale = min(max_w / w, max_h / h)
+        out.seek(0)
+        return Image(out, width=w * scale, height=h * scale)
+    except Exception as e:
+        log.warning("Photo could not be drawn in the PDF: %s", e)
+        return None
+
+
+def _qr(url: str, size: float = 74):
+    from reportlab.graphics.barcode import qr
+    from reportlab.graphics.shapes import Drawing
+    w = qr.QrCodeWidget(url)
+    x1, y1, x2, y2 = w.getBounds()
+    d = Drawing(size, size, transform=[size / (x2 - x1), 0, 0, size / (y2 - y1), 0, 0])
+    d.add(w)
+    return d
+
+
+def _fmt_time(iso: Optional[str]) -> str:
+    if not iso:
+        return "not recorded"
+    try:
+        t = datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=5, minutes=30)))
+        return t.strftime("%d %b %Y, %I:%M %p IST")
+    except Exception:
+        return str(iso)[:19]
+
+
+def _photo_block(i: int, p: Dict[str, Any], data: Optional[bytes], cell_style) -> Any:
+    ver = p.get("verification") or {}
+    if data is None:
+        data = photo_bytes(p)
+    pic = _thumb(data, 2.35 * 72, 2.35 * 72) if data else None
+    small = ParagraphStyle("PhotoSmall", parent=cell_style, fontSize=8.2, leading=10.4)
+
+    lines = [f"<b>Photo #{i}</b>"]
+    lines.append(f"<b>Taken:</b> {_fmt_time(p.get('taken_at'))}"
+                 + (f" (time from {ver.get('time_source')})" if ver.get("time_source") else ""))
+    if p.get("lat") is not None and p.get("lon") is not None:
+        acc = f" ± {round(float(p['accuracy_m']))} m" if p.get("accuracy_m") else ""
+        lines.append(f"<b>GPS:</b> {float(p['lat']):.5f}, {float(p['lon']):.5f}{acc}")
+    else:
+        lines.append("<b>GPS:</b> not recorded")
+    checks = []
+    if ver.get("captured_in_app"):
+        checks.append("taken in the app camera")
+    if ver.get("gps_ok") is False:
+        checks.append("GPS doubtful")
+    if ver.get("timestamp_ok") is False:
+        checks.append("time doubtful")
+    if checks:
+        lines.append("<b>Camera proof:</b> " + ", ".join(checks))
+    area = p.get("area_check") or {}
+    if area.get("status"):
+        lines.append(f"<b>Disaster area:</b> {str(area['status']).replace('_', ' ')}")
+    if ver.get("status") == "complete" and ver.get("damage_level"):
+        lines.append(f"<b>Damage (AI):</b> {str(ver['damage_level']).title()} ({round(float(ver.get('damage_score') or 0) * 100)}%)")
+        auth = (ver.get("authenticity") or {}).get("verdict")
+        if auth and auth != "unknown":
+            lines.append(f"<b>Photo genuine (AI):</b> {auth}")
+    else:
+        lines.append("<b>Damage:</b> to be assessed by the officer")
+    ba = ver.get("before_after") or {}
+    if ba.get("status") == "complete":
+        lines.append(f"<b>Before vs after:</b> damage {ba.get('damage_score', '?')}/100"
+                     + ("; same spot" if ba.get("same_spot") else ""))
+    if ver.get("duplicate") or p.get("duplicate_of_claim_id"):
+        lines.append(f"<font color='#b91c1c'><b>Same photo in claim {p.get('duplicate_of_claim_id') or '?'}</b></font>")
+    if p.get("sha256"):
+        lines.append(f"<b>SHA-256:</b> <font name='Courier' size='7'>{p['sha256'][:32]}<br/>{p['sha256'][32:]}</font>")
+    info = Paragraph("<br/>".join(lines), small)
+
+    url = _photo_url(p)
+    qr_cell: Any = Paragraph("<i>Original link not available on this copy</i>", small)
+    if url:
+        try:
+            qr_cell = Table([[_qr(url)], [Paragraph("Scan to open the original", small)]],
+                            style=TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+        except Exception as e:
+            log.warning("QR code failed: %s", e)
+    left: Any = pic or Paragraph("<i>Photo could not be loaded into this PDF. Open it with the QR code.</i>", small)
+    t = Table([[left, info, qr_cell]], colWidths=[2.45 * 72, 3.1 * 72, 1.45 * 72])
+    t.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#cbd5e1")),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    return KeepTogether([t])
+
+
+def _stamp(claim: Dict[str, Any]) -> str:
+    """What Aapke Liye actually checked, in plain words (no claims it did not make)."""
+    photos = claim.get("photos") or []
+    in_app = sum(1 for p in photos if (p.get("verification") or {}).get("captured_in_app"))
+    lines = ["<b>Aapke Liye automatic checks (advice for the officer):</b>"]
+    if photos:
+        lines.append(f"- {in_app} of {len(photos)} photo(s) taken in the app camera with signed GPS and time")
+    area = claim.get("area_check") or {}
+    if area.get("status"):
+        lines.append(f"- Location vs live disaster areas: {str(area['status']).replace('_', ' ')}")
+    tr = claim.get("trust") or {}
+    if tr.get("score") is not None:
+        lines.append(f"- Trust score {tr['score']}/100 ({tr.get('band', '')}); reasons in the officer dashboard")
+    if any((d.get("source") == "digilocker") for d in claim.get("documents") or []):
+        lines.append("- Documents fetched from DigiLocker")
+    lines.append("- Every officer action is kept in a tamper-proof log")
+    lines.append("<i>Final decision: the verifying officer.</i>")
+    return "<br/>".join(lines)

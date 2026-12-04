@@ -78,29 +78,61 @@ def draft_legal_document(doc_type: str, claim: Dict[str, Any], extra: Optional[D
     }
 
 
-def get_escalation_status(claim: Dict[str, Any]) -> Dict[str, Any]:
-    submitted_at_str = claim.get("submitted_at")
-    days_pending = 1
-    if submitted_at_str:
-        try:
-            submitted_at = datetime.fromisoformat(submitted_at_str.replace("Z", "+00:00"))
-            days_pending = max(1, (datetime.now(timezone.utc) - submitted_at).days)
-        except Exception:
-            pass
+# One set of day limits, used by the app and the server (the app reads them from here).
+ESCALATION_DAYS = {"reraise": 14, "followup_letter": 14, "grievance": 30, "rti_application": 45}
+REREAISE_GAP_DAYS = 14  # after one re-raise, the next one is possible 14 days later
+OPEN_STATUSES = {"Submitted", "Under Review", "Verified", "Approved", "Rejected"}  # Rejected: ask why
 
-    if days_pending < 30:
-        next_step = "followup_letter"
-        reason = "Claim is under initial field verification survey."
-    elif days_pending < 45:
-        next_step = "grievance"
-        reason = "Verification delayed beyond standard 30-day citizen charter."
+
+def _days_since(iso: Optional[str]) -> Optional[int]:
+    if not iso:
+        return None
+    try:
+        when = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        return max(0, (datetime.now(timezone.utc) - when).days)
+    except Exception:
+        return None
+
+
+def get_escalation_status(claim: Dict[str, Any]) -> Dict[str, Any]:
+    """Where a submitted claim stands on waiting time: which letter fits now, and whether the family
+    can ask the officer why it is stuck ("re-raise")."""
+    days_pending = _days_since(claim.get("submitted_at"))
+    days = days_pending or 0
+    status = claim.get("status", "Draft")
+    reraises = claim.get("reraises") or []
+    last = reraises[-1] if reraises else None
+    open_reraise = bool(last and not last.get("reply"))
+
+    if status not in OPEN_STATUSES or days_pending is None:
+        next_step, reason = None, "No follow-up needed for this claim now."
+    elif days < ESCALATION_DAYS["followup_letter"]:
+        next_step, reason = None, "Claim is within the normal verification time."
+    elif status == "Approved":
+        next_step, reason = "followup_letter", "Approved but the money has not been paid yet."
+    elif days < ESCALATION_DAYS["grievance"]:
+        next_step, reason = "followup_letter", "Claim is under field verification for more than 14 days."
+    elif days < ESCALATION_DAYS["rti_application"]:
+        next_step, reason = "grievance", "Verification delayed beyond the standard 30-day citizen charter."
     else:
-        next_step = "rti_application"
-        reason = "Disbursement overdue. Citizen entitled to seek survey report and sanction order via RTI."
+        next_step, reason = "rti_application", "Disbursement overdue. Citizen entitled to seek survey report and sanction order via RTI."
+
+    # re-raise: 14 days after submitting, then 14 days after the last re-raise, one open at a time
+    wait = 0
+    if status in OPEN_STATUSES and days_pending is not None:
+        wait = max(0, ESCALATION_DAYS["reraise"] - days)
+        if last:
+            wait = max(wait, REREAISE_GAP_DAYS - (_days_since(last.get("at")) or 0))
+    can_reraise = status in OPEN_STATUSES and days_pending is not None and wait == 0 and not open_reraise
 
     return {
-        "days_pending": days_pending,
+        "days_pending": max(1, days) if days_pending is not None else 0,
         "next_step": next_step,
         "reason": reason,
         "steps_done": claim.get("escalation_steps_done", []),
+        "limits": ESCALATION_DAYS,
+        "can_reraise": can_reraise,
+        "reraise_in_days": None if can_reraise or open_reraise or status not in OPEN_STATUSES else wait,
+        "open_reraise": open_reraise,
+        "reraises": [{k: r.get(k) for k in ("id", "at", "days_pending", "message", "reply")} for r in reraises],
     }

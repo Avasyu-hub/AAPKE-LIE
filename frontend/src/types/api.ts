@@ -326,6 +326,10 @@ export interface ClaimCreated extends ClaimOut {
 
 export interface StaffClaimOut extends ClaimOut {
   photos: StaffPhotoOut[];
+  /** the family asked why the claim is stuck and is waiting for a reply */
+  reraised?: boolean;
+  escalated?: { open: boolean; since?: string; count?: number; days_pending?: number } | null;
+  reraises?: { id: number; at: string; days_pending: number; message?: string; reply?: { by: string; at: string; note: string } | null }[];
   vulnerability_flags?: {
     is_elderly?: boolean;
     is_disabled?: boolean;

@@ -783,5 +783,22 @@
       "phone": "Phone",
       "family": "Family"
     }
+  },
+  "reraise": {
+    "title": "Is your claim stuck?",
+    "reply": "Officer's reply ({{date}})",
+    "waiting": "You asked the officer on {{date}}. Waiting for their reply.",
+    "help": "Your claim has waited {{days}} days. You can ask the officer why it is stuck. Your claim goes back to the top of their list.",
+    "placeholder": "Anything to add? (optional) e.g. nobody came to see the house",
+    "button": "Ask the officer why it is stuck",
+    "later": "If nothing happens, you can ask the officer in {{n}} day(s).",
+    "officerOpen": "The family asked why this claim is stuck (waiting {{days}} days, request {{n}})",
+    "officerDone": "The family asked why this claim was stuck; answered",
+    "officerReplied": "Reply by {{by}}",
+    "officerPlaceholder": "Reply to the family in simple words, e.g. \"Field visit on 12 December.\"",
+    "officerSend": "Send reply to the family",
+    "officerHint": "Changing the status below also answers the family.",
+    "badgeTitle": "The family asked why this claim is stuck",
+    "badge": "Re-raised"
   }
 }

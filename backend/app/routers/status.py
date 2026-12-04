@@ -74,6 +74,10 @@ async def update_status(
         "at": now_iso,
     })
 
+    # a status change answers the family's open "why is it stuck" request
+    from .staff import close_reraise
+    close_reraise(claim, staff_name, body.note or f"Status changed to {body.status}.")
+
     if body.status in doc_fetch.FINAL_STATUSES:
         # Claim closed: delete our copies of DigiLocker documents (the originals stay in DigiLocker).
         await doc_fetch.purge_digilocker_copies(claim)

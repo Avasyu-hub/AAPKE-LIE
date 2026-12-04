@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from pathlib import Path
 
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
@@ -383,7 +384,7 @@ async def submit_claim(
 
     # Generate official PDF
     try:
-        pdf_bytes = pdf_generator.generate_claim_pdf(claim)
+        pdf_bytes = await asyncio.to_thread(pdf_generator.generate_claim_pdf, claim)  # may download photos
         pdf_path = config.STORAGE_DIR / f"relief-claim-{claim_id}.pdf"
         pdf_path.write_bytes(pdf_bytes)
         claim["pdf_url"] = f"/claims/{claim_id}/pdf"
@@ -463,7 +464,7 @@ async def get_claim_pdf(claim_id: str, x_claim_token: Optional[str] = Header(Non
     if pdf_path and Path(pdf_path).exists():
         pdf_bytes = Path(pdf_path).read_bytes()
     else:
-        pdf_bytes = pdf_generator.generate_claim_pdf(claim)
+        pdf_bytes = await asyncio.to_thread(pdf_generator.generate_claim_pdf, claim)
 
     return Response(
         content=pdf_bytes,
@@ -482,6 +483,38 @@ async def draft_document(
     escalation = legal_templates.get_escalation_status(claim)
     draft = legal_templates.draft_legal_document(doc_type, claim, extra={"days_pending": escalation["days_pending"]})
     return draft
+
+
+class Reraise(BaseModel):
+    message: str = ""
+
+
+@router.post("/{claim_id}/reraise")
+async def reraise_claim(claim_id: str, body: Reraise, x_claim_token: Optional[str] = Header(None)):
+    """'Ask the officer why it is stuck': after 14 days without a decision (or payment), the family puts
+    the claim back at the top of the officer's queue, marked re-raised, with an optional message.
+    Possible again 14 days later; one open request at a time. The officer's reply is shown to the family."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    esc = legal_templates.get_escalation_status(claim)
+    if not esc["can_reraise"]:
+        if esc["open_reraise"]:
+            raise HTTPException(409, "Your earlier request is still waiting for the officer's reply.")
+        if esc["reraise_in_days"]:
+            raise HTTPException(409, f"You can ask again in {esc['reraise_in_days']} day(s).")
+        raise HTTPException(409, "This claim cannot be re-raised now.")
+    now = datetime.now(timezone.utc).isoformat()
+    entry = {"id": len(claim.get("reraises") or []) + 1, "at": now, "days_pending": esc["days_pending"],
+             "status_then": claim.get("status"), "message": (body.message or "").strip()[:500], "reply": None}
+    claim.setdefault("reraises", []).append(entry)
+    claim["escalated"] = {"open": True, "since": now, "count": len(claim["reraises"]), "days_pending": esc["days_pending"]}
+    claim.setdefault("history", []).append({
+        "status": claim.get("status"), "kind": "reraise", "at": now,
+        "note": f"Family asked why the claim is stuck (waiting {esc['days_pending']} days).",
+    })
+    claim["updated_at"] = now
+    db.save_claim(claim_id, claim)
+    db.log_audit(claim_id, "claim_reraised", actor="claimant", days_pending=esc["days_pending"], count=entry["id"])
+    return legal_templates.get_escalation_status(claim)
 
 
 @router.get("/{claim_id}/escalation")

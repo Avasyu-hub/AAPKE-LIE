@@ -775,11 +775,35 @@ export async function getStaffClaimsList(): Promise<StaffClaimOut[]> {
   return list.map((c) => toClaim(c) as StaffClaimOut);
 }
 
+export interface ReraiseEntry {
+  id: number;
+  at: string;
+  days_pending: number;
+  message?: string;
+  reply?: { by: string; at: string; note: string } | null;
+}
+
 export interface Escalation {
   days_pending: number;
   next_step: 'followup_letter' | 'grievance' | 'rti_application' | null;
   reason: string;
   steps_done?: string[];
+  /** day limits from the server (re-raise and letters), one source for app and server */
+  limits?: Record<string, number>;
+  can_reraise?: boolean;
+  reraise_in_days?: number | null;
+  open_reraise?: boolean;
+  reraises?: ReraiseEntry[];
+}
+
+/** "Ask the officer why it's stuck": puts the claim back at the top of the officer's queue. */
+export async function reraiseClaim(claimId: string, message: string): Promise<Escalation> {
+  return request<Escalation>(`/claims/${claimId}/reraise`, { method: 'POST', claimId, body: JSON.stringify({ message }) });
+}
+
+/** Officer answers the family's re-raise (shown on their Track page). */
+export async function replyReraise(claimId: string, note: string): Promise<void> {
+  await request(`/staff/claims/${claimId}/reraise/reply`, { method: 'POST', staff: true, body: JSON.stringify({ note }) });
 }
 
 export async function getEscalation(claimId: string): Promise<Escalation> {

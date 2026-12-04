@@ -48,6 +48,7 @@ async def list_staff_claims(
             "is_vulnerable": len(vuln) > 0,
             "categories": vuln,
         }
+        c_copy["reraised"] = bool((c.get("escalated") or {}).get("open"))
         results.append(c_copy)
 
     # All automatic checks (live area, satellite, before photo, documents, duplicates, trust score):
@@ -61,7 +62,10 @@ async def list_staff_claims(
         trust.run_in_background(c["id"])
 
     # Vulnerable households first, then the claims that most need a person (lowest trust) first
-    results.sort(key=lambda x: (not x.get("vulnerability_flags", {}).get("is_vulnerable", False),
+    # Families who asked why their claim is stuck first (oldest request first), then vulnerable
+    # households, then the claims that most need a person (lowest trust)
+    results.sort(key=lambda x: (not x.get("reraised"), (x.get("escalated") or {}).get("since") or "",
+                                not x.get("vulnerability_flags", {}).get("is_vulnerable", False),
                                 (x.get("trust") or {}).get("score", 50)))
     db.log_audit(None, "staff_claims_listed", actor=f"staff:{staff_name}", count=len(results))
     return results
@@ -100,6 +104,39 @@ async def record_field_visit(claim_id: str, body: FieldVisit, x_staff_key: Optio
     claim["trust"] = trust.compute(claim)
     db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "field_visit_recorded", actor=f"staff:{staff_name}", result=body.result)
+    return claim
+
+
+class ReraiseReply(BaseModel):
+    note: str
+
+
+def close_reraise(claim: Dict[str, Any], by: str, note: str) -> bool:
+    """Answers the family's open re-raise (shown on their Track page). True if one was open."""
+    rr = claim.get("reraises") or []
+    if not rr or rr[-1].get("reply"):
+        return False
+    now = datetime.now(timezone.utc).isoformat()
+    rr[-1]["reply"] = {"by": by, "at": now, "note": note[:1000]}
+    claim["escalated"] = {**(claim.get("escalated") or {}), "open": False, "answered_at": now}
+    claim.setdefault("history", []).append({"status": claim.get("status"), "kind": "reraise_reply", "at": now,
+                                            "note": f"Officer replied: {note[:300]}"})
+    return True
+
+
+@router.post("/claims/{claim_id}/reraise/reply")
+async def reply_reraise(claim_id: str, body: ReraiseReply, x_staff_key: Optional[str] = Header(None)):
+    """The officer answers 'why is my claim stuck'. The family sees the answer on their Track page."""
+    staff_name = _verify_staff(x_staff_key)
+    if not body.note.strip():
+        raise HTTPException(400, "Please write a reply for the family.")
+    claim = db.get_claim(claim_id)
+    if not claim:
+        raise HTTPException(404, "Claim not found")
+    if not close_reraise(claim, staff_name, body.note.strip()):
+        raise HTTPException(409, "There is no open request from the family.")
+    db.save_claim(claim_id, claim)
+    db.log_audit(claim_id, "reraise_answered", actor=f"staff:{staff_name}")
     return claim
 
 

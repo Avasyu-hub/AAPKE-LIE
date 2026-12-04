@@ -1,5 +1,6 @@
 import ClaimDocuments from '../components/ClaimDocuments';
 import AttestShare from '../components/AttestShare';
+import ReraisePanel from '../components/ReraisePanel';
 // src/pages/Track.tsx
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -41,12 +42,16 @@ export const Track: React.FC = () => {
   const NEXT_LETTER: Record<string, string> = { followup_letter: 'bdo', grievance: 'grievance', rti_application: 'rti' };
   // Legal follow-up letters are offered once a claim has waited 14 days without approval.
   const submittedAt = statusData?.timeline.find((e) => e.status === 'Submitted')?.at;
+  // The server decides (one set of day limits for app and server): it recommends a letter only
+  // after 14 days (30: grievance, 45: RTI). Older servers without that rule: fall back to 14 days here.
   const isStuckMoreThan14Days =
     DEMO_MODE ||
     (!!statusData &&
-      ['Submitted', 'Verified'].includes(statusData.status) &&
-      !!submittedAt &&
-      (Date.now() - new Date(submittedAt).getTime() > 14 * 24 * 60 * 60 * 1000 || !!escalation?.next_step));
+      (escalation?.limits
+        ? !!escalation.next_step
+        : ['Submitted', 'Verified'].includes(statusData.status) &&
+          !!submittedAt &&
+          Date.now() - new Date(submittedAt).getTime() > 14 * 24 * 60 * 60 * 1000));
   const recommended = escalation?.next_step ? NEXT_LETTER[escalation.next_step] : null;
   const [selectedGrievanceDraft, setSelectedGrievanceDraft] = useState<string | null>(null);
   const [draftText, setDraftText] = useState<string | null>(null);
@@ -387,6 +392,11 @@ export const Track: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {/* Ask the officer why it is stuck (back to the top of their queue); their reply shows here */}
+          {!DEMO_MODE && statusData && escalation && (
+            <ReraisePanel claimId={statusData.claim_id} escalation={escalation} onChange={setEscalation} />
+          )}
 
           {/* If stuck > 14 days */}
           {isStuckMoreThan14Days && (
