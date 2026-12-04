@@ -311,14 +311,21 @@ def _gemini(parts: List[Dict[str, Any]], json_out: bool = True, search: bool = F
     return None, []
 
 
+_search_blocked: Optional[str] = None  # set when every model refused search for quota, reset each run
+
+
 def _gemini_search(prompt: str) -> Tuple[Optional[str], List[Dict[str, str]], Optional[str]]:
     """Gemini with Google Search (grounding). Returns (answer text, [{uri, title}] of the web pages
     Google used, error). The error is kept so the officer screen can show WHY a search did not work
     (e.g. Google search not available for this key)."""
     if not config.AI_ENABLED:
         return None, [], "AI is off (no Gemini key / AI helper)"
+    if _search_blocked:
+        return None, [], _search_blocked
     last_err = None
-    for model in config.GEMINI_MODELS:
+    models = list(dict.fromkeys(config.GEMINI_SEARCH_MODELS + config.GEMINI_MODELS))
+    quota_refusals = 0
+    for model in models:
         url, headers, relay_timeout = config.gemini_request(model)
         body = {"contents": [{"parts": [{"text": prompt}]}], "tools": [{"google_search": {}}],
                 "generationConfig": {"temperature": 0.1}}
@@ -339,10 +346,18 @@ def _gemini_search(prompt: str) -> Tuple[Optional[str], List[Dict[str, str]], Op
                 msg = json.loads(e.read().decode("utf-8")).get("error", {}).get("message", "")
             except Exception:
                 msg = ""
-            last_err = f"HTTP {e.code} {msg[:160]}".strip()
+            last_err = f"{model}: HTTP {e.code} {msg[:140]}".strip()
+            if e.code == 429:
+                quota_refusals += 1
         except Exception as e:
-            last_err = f"{type(e).__name__}: {str(e)[:160]}"
+            last_err = f"{model}: {type(e).__name__}: {str(e)[:140]}"
         log.warning("Scheme discovery: Google search via %s failed: %s", model, last_err)
+    if quota_refusals == len(models):
+        # every model refused for quota: don't spend the rest of this run's searches on the same refusal
+        blocked = ("Google search not allowed or used up for this Gemini key today "
+                   f"(all models refused: {last_err})")
+        globals()["_search_blocked"] = blocked
+        return None, [], blocked
     return None, [], last_err
 
 
@@ -693,6 +708,7 @@ def run_discovery(force: bool = False) -> Dict[str, Any]:
     budget = [MAX_PAGES_PER_RUN]
     started = time.time()
     _no_answer.clear()
+    globals()["_search_blocked"] = None
     try:
         recheck: List[Tuple[str, str, str]] = []
         for src in load_sources():

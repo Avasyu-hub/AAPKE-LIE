@@ -61,6 +61,12 @@ GEMINI_MODELS = [
     m.strip() for m in os.getenv("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.8-flash").split(",")
 ]
 
+# Models used only for Google-search (grounding) calls in the scheme finder. On a FREE key Google allows
+# search only on Gemini 2.5 models (not Gemini 3.x), so these are tried first, then GEMINI_MODELS.
+GEMINI_SEARCH_MODELS = [
+    m.strip() for m in os.getenv("GEMINI_SEARCH_MODELS", "gemini-2.5-flash-lite,gemini-2.5-flash").split(",") if m.strip()
+]
+
 # Supported regional languages
 SUPPORTED_LANGUAGES = ["en", "hi", "bn", "mr", "ta", "te"]
 
