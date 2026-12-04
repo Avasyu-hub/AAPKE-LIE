@@ -17,6 +17,8 @@ export interface ClaimFields {
   state?: string | null;
   disaster_type?: string | null;
   date_of_incident?: string | null; // YYYY-MM-DD
+  incident_description?: string | null; // what happened, in plain words
+  documents_safe?: string[] | null; // papers the family says are safe
   losses?: Loss[] | null;
   documents_lost?: string[] | null;
   bank_account_available?: boolean | null;
@@ -295,6 +297,8 @@ export interface ClaimOut {
     id?: number;
   }>;
   status: 'Draft' | 'Submitted' | 'Verified' | 'Approved' | 'Paid' | 'Rejected';
+  /** Guided voice interview (backend/app/interview.py): the next question, asked aloud. */
+  interview?: InterviewState | null;
   pdf_url?: string | null;
   area_check?: AreaCheck | null;
   trust?: TrustScore | null;
@@ -443,4 +447,13 @@ export interface SchemeSource {
   changed_at?: string | null;
   schemes_found?: number | null;
   disabled?: boolean;
+}
+
+export interface InterviewState {
+  current: string | null; // what | when | where | damage | house_detail | crop_detail | animal_detail | documents | name | phone | family
+  question: string | null; // in the claim's language
+  done: boolean;
+  done_message?: string | null;
+  asked: Record<string, number>;
+  progress: { topic: string; status: 'done' | 'skipped' | 'todo' }[];
 }

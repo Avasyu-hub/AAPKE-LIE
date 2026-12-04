@@ -22,7 +22,7 @@ import {
   Check,
   Radio,
 } from 'lucide-react';
-import { speakText } from '../utils/tts';
+import { speakText, stopSpeaking } from '../utils/tts';
 import {
   createClaim,
   uploadAudio,
@@ -41,6 +41,7 @@ import {
   getSavedHouseholdId,
   getHousehold,
   linkHouseholdToClaim,
+  skipQuestion,
 } from '../api/client';
 import { ClaimOut, Household } from '../types/api';
 import { getLocalizedSampleClaim } from '../mocks/sampleData';
@@ -130,6 +131,22 @@ export const Claim: React.FC = () => {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerIntervalRef = useRef<any>(null);
+  // Guided interview: questions are read aloud and, in hands-free mode, the app listens right
+  // after and stops by itself when the person goes quiet.
+  const [handsFree, setHandsFree] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aapke_handsfree') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree;
+  const recordingRef = useRef(false);
+  const silenceRef = useRef<{ timer: any; ctx: AudioContext | null }>({ timer: null, ctx: null });
+  const discardRef = useRef(false);
+  const spokenKeyRef = useRef('');
+  const [noSpeech, setNoSpeech] = useState(false);
 
   // Photo State
   const [photoUploading, setPhotoUploading] = useState<boolean>(false);
@@ -197,13 +214,65 @@ export const Claim: React.FC = () => {
     speakText(text, i18n.language);
   };
 
-  const startRecording = async () => {
+  const stopSilenceWatch = () => {
+    if (silenceRef.current.timer) clearInterval(silenceRef.current.timer);
+    try {
+      silenceRef.current.ctx?.close();
+    } catch {
+      // already closed
+    }
+    silenceRef.current = { timer: null, ctx: null };
+  };
+
+  /** Hands-free: stop 2 s after the person stops talking; give up (send nothing) if nobody speaks
+   *  within 8 s; never record more than 60 s. */
+  const watchSilence = (stream: MediaStream) => {
+    try {
+      const Ctx: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
+      const ctx = new Ctx();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const started = Date.now();
+      let heard = false;
+      let quietSince = Date.now();
+      const timer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+        const now = Date.now();
+        if (peak > 14) {
+          heard = true;
+          quietSince = now;
+        }
+        if ((heard && now - quietSince > 2000) || now - started > 60000) {
+          stopRecording();
+        } else if (!heard && now - started > 8000) {
+          discardRef.current = true;
+          setNoSpeech(true);
+          stopRecording();
+        }
+      }, 150);
+      silenceRef.current = { timer, ctx };
+    } catch {
+      // no audio analysis on this phone: the person taps STOP
+    }
+  };
+
+  const startRecording = async (auto: boolean = false) => {
+    if (recordingRef.current) return;
+    recordingRef.current = true; // set before waiting for the microphone, so it never starts twice
+    stopSpeaking();
     setErrorMsg(null);
+    setNoSpeech(false);
+    discardRef.current = false;
     audioChunksRef.current = [];
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
+      if (auto) watchSilence(stream);
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
@@ -212,9 +281,10 @@ export const Claim: React.FC = () => {
       };
 
       mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (discardRef.current) return; // nobody spoke: send nothing
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
         await processAudioSubmission(audioBlob);
-        stream.getTracks().forEach((track) => track.stop());
       };
 
       mediaRecorder.start(250);
@@ -225,6 +295,7 @@ export const Claim: React.FC = () => {
         setRecordingSeconds((prev) => prev + 1);
       }, 1000);
     } catch {
+      recordingRef.current = false;
       if (!DEMO_MODE) {
         setErrorMsg(t('claim.micUnavailable', 'Microphone not available. Allow microphone access, or type your answer below.'));
         return;
@@ -238,6 +309,8 @@ export const Claim: React.FC = () => {
   };
 
   const stopRecording = () => {
+    stopSilenceWatch();
+    recordingRef.current = false;
     if (timerIntervalRef.current) {
       clearInterval(timerIntervalRef.current);
       timerIntervalRef.current = null;
@@ -438,10 +511,47 @@ export const Claim: React.FC = () => {
     claim.fields.date_of_incident,
     claim.fields.phone,
   ].filter(Boolean) as string[];
-  const nextQuestion = claim.follow_up_questions[0]?.question;
+  const iv = claim.interview;
+  const nextQuestion = (iv && !iv.done ? iv.question : null) || claim.follow_up_questions[0]?.question;
+
+  const handleSkip = async () => {
+    stopSpeaking();
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      setClaim(await skipQuestion(claim.id));
+    } catch (e) {
+      fail(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Ask each new question aloud once; in hands-free mode, listen as soon as it has been read.
+  const askKey = !iv || DEMO_MODE ? '' : iv.done ? `${claim.id}|done` : iv.current ? `${claim.id}|${iv.current}|${iv.asked?.[iv.current] || 0}` : '';
+  useEffect(() => {
+    if (step !== 2 || loading || !askKey || spokenKeyRef.current === askKey || !iv) return;
+    spokenKeyRef.current = askKey;
+    if (iv.done) {
+      if (iv.done_message) speakText(iv.done_message, i18n.language);
+      return;
+    }
+    if (!iv.question) return;
+    const listen = () => {
+      if (handsFreeRef.current && !recordingRef.current) void startRecording(true);
+    };
+    // listen after the question is read, and also if this phone cannot read it aloud
+    speakText(iv.question, i18n.language, listen, listen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askKey, step, loading]);
+
+  useEffect(() => () => {
+    stopSilenceWatch();
+    stopSpeaking();
+  }, []);
   // Only say "everything is filled" when the server really checked it. Words saved on the
   // phone with no internet have not been understood yet, so nothing is filled.
-  const allFilled = (claim.missing_fields || []).length === 0 && !!claim.fields?.name && !String(claim.id || '').startsWith('offline-');
+  const allFilled = !!iv?.done || ((claim.missing_fields || []).length === 0 && !!claim.fields?.name && !String(claim.id || '').startsWith('offline-'));
 
   // When the internet comes back, the offline banner sends everything saved on the phone.
   // Then load the claim again so this page shows what the server understood.
@@ -488,6 +598,28 @@ export const Claim: React.FC = () => {
                   : ''}
               </p>
             )}
+            {iv && iv.progress?.length > 0 && (
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6 }}>
+                  {t('interview.progress', {
+                    done: iv.progress.filter((p) => p.status !== 'todo').length, total: iv.progress.length,
+                    defaultValue: `${iv.progress.filter((p) => p.status !== 'todo').length} of ${iv.progress.length} answered`,
+                  })}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {iv.progress.map((p) => (
+                    <span key={p.topic} style={{
+                      padding: '3px 10px', borderRadius: 999, fontSize: '0.8rem', fontWeight: 800,
+                      backgroundColor: p.status === 'done' ? '#E3F2E8' : p.status === 'skipped' ? '#F1F3F5' : p.topic === iv.current ? '#FFE8DE' : '#FFFFFF',
+                      color: p.status === 'done' ? '#1E6B3A' : p.status === 'skipped' ? 'var(--text-muted)' : 'var(--text)',
+                      border: p.topic === iv.current ? '2px solid var(--accent)' : '1px solid var(--border)',
+                    }}>
+                      {p.status === 'done' ? '✓ ' : p.status === 'skipped' ? '– ' : ''}{t(`interview.topics.${p.topic}`, p.topic)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             {nextQuestion ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary)' }}>{nextQuestion}</span>
@@ -498,6 +630,11 @@ export const Claim: React.FC = () => {
                 >
                   <Volume2 size={16} /> {t('common.listen', 'Listen')}
                 </button>
+                {iv && !iv.done && (
+                  <button onClick={handleSkip} disabled={loading} className="btn-outline-pill" style={{ padding: '6px 14px', minHeight: '40px', fontWeight: 700 }}>
+                    {t('interview.skip', "Skip / I don't know")}
+                  </button>
+                )}
               </div>
             ) : allFilled ? (
               <span style={{ fontWeight: 800, color: 'var(--leaf)' }}>
@@ -508,9 +645,34 @@ export const Claim: React.FC = () => {
                 {t('claim.waitingForInternet', 'Saved on your phone. We will read what you said as soon as the internet is back.')}
               </span>
             )}
+            {isRecording && iv && !iv.done && (
+              <p style={{ margin: '8px 0 0 0', fontWeight: 800, color: 'var(--accent)' }}>{t('interview.listening', 'Listening… speak now')}</p>
+            )}
+            {noSpeech && !isRecording && (
+              <p style={{ margin: '8px 0 0 0', fontWeight: 700, color: 'var(--accent)' }}>
+                {t('interview.noSpeech', "I didn't hear anything. Tap the microphone to answer.")}
+              </p>
+            )}
             <p style={{ margin: '8px 0 0 0', fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 600 }}>
               {t('claim.answerHint', 'Answer by speaking again, or type below.')}
             </p>
+            {iv && !iv.done && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={handsFree}
+                  onChange={(e) => {
+                    setHandsFree(e.target.checked);
+                    try {
+                      localStorage.setItem('aapke_handsfree', e.target.checked ? '1' : '0');
+                    } catch {
+                      // private mode
+                    }
+                  }}
+                />
+                {t('interview.handsFree', 'Ask and listen automatically (hands-free)')}
+              </label>
+            )}
           </>
         )}
       </div>
@@ -835,7 +997,7 @@ export const Claim: React.FC = () => {
             }}
           >
             <button
-              onClick={isRecording ? stopRecording : startRecording}
+              onClick={isRecording ? stopRecording : () => startRecording(false)}
               aria-label={
                 isRecording
                   ? t('claim.tapToStop', 'Tap to Stop Recording')
@@ -945,7 +1107,7 @@ export const Claim: React.FC = () => {
             <div className="claim-nav-right" style={{ display: 'flex', gap: '12px' }}>
               <button
                 onClick={
-                  DEMO_MODE || claim.recordings.some((r) => r.status === 'pending') ? handleRetryAudio : startRecording
+                  DEMO_MODE || claim.recordings.some((r) => r.status === 'pending') ? handleRetryAudio : () => startRecording(false)
                 }
                 title={t('claim.reRecord', 'Record Again')}
                 className="btn-pill btn-outline-pill"

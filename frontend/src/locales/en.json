@@ -763,5 +763,25 @@
     "download": "Download update",
     "restart_now": "Update now",
     "later": "Later"
+  },
+  "interview": {
+    "progress": "{{done}} of {{total}} answered",
+    "skip": "Skip / I don't know",
+    "listening": "Listening… speak now",
+    "noSpeech": "I didn't hear anything. Tap the microphone to answer.",
+    "handsFree": "Ask and listen automatically (hands-free)",
+    "topics": {
+      "what": "What happened",
+      "when": "When",
+      "where": "Where",
+      "damage": "What was damaged",
+      "house_detail": "House",
+      "crop_detail": "Crops",
+      "animal_detail": "Animals",
+      "documents": "Papers",
+      "name": "Name",
+      "phone": "Phone",
+      "family": "Family"
+    }
   }
 }

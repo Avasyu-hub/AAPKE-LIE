@@ -1536,3 +1536,8 @@ export async function reportRelief(r: { text?: string; audio?: Blob | null; phot
   if (r.photo) fd.append('photo', r.photo);
   await request('/schemes/report', { method: 'POST', body: fd });
 }
+
+/** Guided interview: "Skip / I don't know" for the current question (left for the officer). */
+export async function skipQuestion(claimId: string): Promise<ClaimOut> {
+  return toClaim(await request<any>(`/claims/${claimId}/interview/skip`, { method: 'POST', claimId }));
+}

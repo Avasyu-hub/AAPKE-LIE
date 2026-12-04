@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
-from .. import ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch, capture_proof, disaster_areas, evidence, trust
+from .. import interview, ai_service, config, entitlement, id_gen, image_storage, legal_templates, pdf_generator, proofs, vision_service, schemes, digilocker, doc_fetch, capture_proof, disaster_areas, evidence, trust
 from ..db import db
 from ..schemas import ClaimCreate, ClaimFieldsUpdate, ClaimText, HouseholdLink
 
@@ -119,8 +119,9 @@ async def upload_audio(
     language = claim.get("language", "en")
 
     # Transcribe and extract using Gemini 3.5 Flash Multimodal
+    asked = (claim.get("interview") or {}).get("question")
     result = await ai_service.process_audio_claim(
-        audio_bytes, content_type, language, existing_fields=claim.get("fields")
+        audio_bytes, content_type, language, existing_fields=claim.get("fields"), asked=asked
     )
 
     claim["transcript"] = result.get("transcript") or claim.get("transcript")
@@ -131,6 +132,7 @@ async def upload_audio(
         claim["disaster_type"] = claim["fields"]["disaster_type"]
 
     _recalculate_claim(claim)
+    interview.advance(claim, "answer")
     claim["recordings"].append({
         "id": len(claim["recordings"]) + 1,
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
@@ -153,9 +155,12 @@ async def send_text(
         raise HTTPException(409, "Claim has already been submitted")
 
     language = claim.get("language", "en")
+    iv = claim.get("interview") or {}
     result = await ai_service.process_text_claim(
-        body.text, language, existing_fields=claim.get("fields")
+        body.text, language, existing_fields=claim.get("fields"), asked=iv.get("question")
     )
+    if not result.get("ai_state"):  # AI unavailable: still use simple typed answers (name, phone, date, place)
+        result["fields"] = interview.fallback_fill(dict(result.get("fields") or {}), iv.get("current"), body.text)
 
     prior = claim.get("transcript", "")
     claim["transcript"] = f"{prior}\n{body.text}".strip() if prior else body.text
@@ -166,6 +171,7 @@ async def send_text(
         claim["disaster_type"] = claim["fields"]["disaster_type"]
 
     _recalculate_claim(claim)
+    interview.advance(claim, "answer")
     db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "text_processed", chars=len(body.text))
     return claim
@@ -317,8 +323,34 @@ async def update_fields(
         claim["disaster_type"] = claim["fields"]["disaster_type"]
 
     _recalculate_claim(claim)
+    if claim.get("interview"):
+        interview.advance(claim, "edit")
     db.save_claim(claim_id, claim)
     db.log_audit(claim_id, "fields_updated", fields=list(updates.keys()))
+    return claim
+
+
+@router.post("/{claim_id}/interview/skip")
+async def skip_question(claim_id: str, x_claim_token: Optional[str] = Header(None)):
+    """'Skip / I don't know': leaves this question for the officer and asks the next one."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    if claim.get("status") != "Draft":
+        raise HTTPException(409, "Claim has already been submitted")
+    skipped = (claim.get("interview") or {}).get("current")
+    interview.advance(claim, "skip")
+    db.save_claim(claim_id, claim)
+    db.log_audit(claim_id, "question_skipped", topic=skipped)
+    return claim
+
+
+@router.post("/{claim_id}/interview/start")
+async def start_interview(claim_id: str, x_claim_token: Optional[str] = Header(None)):
+    """Starts (or resumes) the guided interview: returns the first question still needed."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    if claim.get("status") != "Draft":
+        raise HTTPException(409, "Claim has already been submitted")
+    interview.advance(claim, "edit")
+    db.save_claim(claim_id, claim)
     return claim
 
 

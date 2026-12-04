@@ -26,10 +26,15 @@ LANGUAGE_NAMES = {
 }
 
 
-def _build_prompt(input_text: str, existing_json: str, language: str, lang_name: str) -> str:
+def _build_prompt(input_text: str, existing_json: str, language: str, lang_name: str, asked: Optional[str] = None) -> str:
+    from datetime import datetime, timezone
+    today = datetime.now(timezone.utc).date().isoformat()
+    asked_line = (f'\nThey were just asked: "{asked}". Their words answer this question (short answers like '
+                  f'"two days ago", "kutcha, fully broken" or a bare name/number belong to it).\n') if asked else ""
     return f"""You are Aapke Liye's Relief AI. A disaster victim in India spoke or typed the following text in their language:
 "{input_text}"
-
+Today is {today}: turn relative dates ("yesterday", "3 days ago", "last Tuesday", "Durga Puja day") into YYYY-MM-DD.
+{asked_line}
 Current known fields (if any):
 {existing_json}
 
@@ -47,6 +52,7 @@ Extract or update the claim details in valid JSON with this exact schema:
     "state": "Indian state name" or null,
     "disaster_type": "flood" | "cyclone" | "earthquake" | "fire" | "landslide" | "drought" | "hail" or null,
     "date_of_incident": "YYYY-MM-DD" or null,
+    "incident_description": "one or two plain English sentences: what happened and how it caused the damage" or null,
     "losses": [
       {{
         "category": "house" | "crop" | "livestock" | "household" | "ex_gratia",
@@ -57,6 +63,8 @@ Extract or update the claim details in valid JSON with this exact schema:
       }}
     ],
     "documents_lost": ["aadhaar", "ration_card", "land_record", "bank_passbook", "voter_id"],
+    "documents_safe": ["papers they say are safe, same words as documents_lost"],
+    "_units_note": "losses[].quantity: house = number of houses; crop = land in HECTARES (1 acre = 0.405 ha, 1 bigha is about 0.134 ha in West Bengal/Assam, 0.25 ha in Bihar/UP; 1 guntha = 0.01 ha); livestock = number of animals",
     "vulnerability": ["widow", "elderly", "disabled", "small_marginal_farmer", "child_headed_household"],
     "bank_account_available": true,
     "is_hilly": false
@@ -98,7 +106,8 @@ def _call_gemini(parts: List[Dict[str, Any]]) -> Optional[str]:
     return None
 
 
-async def process_audio_claim(audio_bytes: bytes, mime_type: str, language: str, existing_fields: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+async def process_audio_claim(audio_bytes: bytes, mime_type: str, language: str, existing_fields: Optional[Dict[str, Any]] = None,
+                              asked: Optional[str] = None) -> Dict[str, Any]:
     """
     Transcribes audio directly via Gemini multimodal and extracts relief claim fields.
     """
@@ -107,7 +116,7 @@ async def process_audio_claim(audio_bytes: bytes, mime_type: str, language: str,
     b64_audio = base64.b64encode(audio_bytes).decode("utf-8")
 
     prompt = f"Listen carefully to this audio recording of a disaster victim in India speaking in {lang_name}.\n" + _build_prompt(
-        "(From audio attachment)", existing_json, language, lang_name
+        "(From audio attachment)", existing_json, language, lang_name, asked
     )
 
     parts = [
@@ -126,14 +135,15 @@ async def process_audio_claim(audio_bytes: bytes, mime_type: str, language: str,
     return _rule_based_fallback("(Audio recording saved)", existing_fields, language)
 
 
-async def process_text_claim(text: str, language: str, existing_fields: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+async def process_text_claim(text: str, language: str, existing_fields: Optional[Dict[str, Any]] = None,
+                             asked: Optional[str] = None) -> Dict[str, Any]:
     """
     Extracts structured relief claim details from typed or dictated text.
     """
     existing_json = json.dumps(existing_fields or {}, ensure_ascii=False)
     lang_name = LANGUAGE_NAMES.get(language, "English")
 
-    prompt = _build_prompt(text, existing_json, language, lang_name)
+    prompt = _build_prompt(text, existing_json, language, lang_name, asked)
     parts = [{"text": prompt}]
 
     raw_response = await asyncio.to_thread(_call_gemini, parts)
@@ -148,7 +158,7 @@ async def process_text_claim(text: str, language: str, existing_fields: Optional
 
 
 def _normalize_result(data: Dict[str, Any], existing_fields: Optional[Dict[str, Any]], language: str) -> Dict[str, Any]:
-    fields = data.get("fields", {})
+    fields = {k: v for k, v in (data.get("fields") or {}).items() if not str(k).startswith("_")}
     if existing_fields:
         merged = {**existing_fields}
         for k, v in fields.items():

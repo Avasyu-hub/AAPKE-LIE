@@ -20,8 +20,10 @@ class ClaimFields(BaseModel):
     state: Optional[str] = None
     disaster_type: Optional[str] = None
     date_of_incident: Optional[str] = None
+    incident_description: Optional[str] = None
     losses: List[Dict[str, Any]] = Field(default_factory=list)
     documents_lost: List[str] = Field(default_factory=list)
+    documents_safe: List[str] = Field(default_factory=list)
     vulnerability: List[str] = Field(default_factory=list)
     bank_account_available: Optional[bool] = None
     is_hilly: Optional[bool] = False
