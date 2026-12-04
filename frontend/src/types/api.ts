@@ -451,6 +451,8 @@ export interface SchemeSource {
   changed_at?: string | null;
   schemes_found?: number | null;
   disabled?: boolean;
+  /** site not reachable from our server: what Google search (through Gemini) found instead */
+  via_search?: { at: string; ok: boolean; error?: string | null; google_results: number; found: number } | null;
 }
 
 export interface InterviewState {

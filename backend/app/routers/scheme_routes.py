@@ -306,7 +306,7 @@ async def staff_sources(x_staff_key: Optional[str] = Header(None)):
         st = pages.get(s["url"], {})
         srcs.append({**s, "official": sd.is_official(s["url"]), "status": st.get("status"), "error": st.get("error"),
                      "last_try": st.get("last_try"), "changed_at": st.get("changed_at"),
-                     "schemes_found": st.get("schemes_found")})
+                     "schemes_found": st.get("schemes_found"), "via_search": st.get("via_search")})
     return {"sources": srcs, "run": db.get_meta("scheme_discovery"), "running": sd.is_running()}
 
 

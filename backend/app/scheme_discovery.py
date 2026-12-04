@@ -29,6 +29,7 @@ import logging
 import re
 import secrets
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
@@ -53,6 +54,7 @@ MAX_LINKS_PER_SOURCE = 8         # promising links followed from one listing pag
 MAX_BYTES = 8 * 1024 * 1024
 PAUSE_S = 3.0                    # between requests to the same site
 SEARCHES_PER_RUN = 4
+MAX_SITE_SEARCHES = 8          # unreachable sources checked through Google search per run
 RUN_EVERY_S = 20 * 3600          # at most one run per ~day, whoever calls
 
 DISASTERS = ["flood", "cyclone", "earthquake", "fire", "landslide", "drought", "hail"]
@@ -122,6 +124,7 @@ def load_sources() -> List[Dict[str, Any]]:
 
 # ------------------------------------------------------------------------------------------ fetching
 _robots: Dict[str, Tuple[float, Optional[urllib.robotparser.RobotFileParser]]] = {}
+_no_answer: Dict[str, str] = {}  # sites that did not answer at all in this run
 _last_hit: Dict[str, float] = {}
 
 
@@ -133,7 +136,7 @@ def _robots_allows(url: str) -> bool:
         rp: Optional[urllib.robotparser.RobotFileParser] = urllib.robotparser.RobotFileParser()
         try:
             req = urllib.request.Request(base + "/robots.txt", headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=15) as r:
+            with urllib.request.urlopen(req, timeout=12) as r:
                 rp.parse(r.read(200_000).decode("utf-8", "replace").splitlines())
         except urllib.error.HTTPError as e:
             # 401/403: site forbids robots entirely; 404 etc.: no rules, allowed
@@ -141,6 +144,10 @@ def _robots_allows(url: str) -> bool:
                 rp.parse(["User-agent: *", "Disallow: /"])
             else:
                 rp = None
+        except (TimeoutError, OSError, urllib.error.URLError) as e:
+            # the site does not answer us at all: remember it, so the page itself is not tried for 30 s
+            _no_answer[base] = f"{type(getattr(e, 'reason', e)).__name__}: {str(getattr(e, 'reason', e))[:120]}"
+            rp = None
         except Exception:
             rp = None  # could not read rules: treated as no rules (like browsers and search engines)
         _robots[base] = (time.time(), rp)
@@ -155,14 +162,19 @@ def fetch(url: str) -> Dict[str, Any]:
         return {"ok": False, "error": "not a web address"}
     if not _robots_allows(url):
         return {"ok": False, "error": "blocked by the site's rules for automatic visitors (robots.txt)"}
-    host = urllib.parse.urlparse(url).netloc
+    p = urllib.parse.urlparse(url)
+    if f"{p.scheme}://{p.netloc}" in _no_answer:
+        return {"ok": False, "error": "site did not answer our server (many Indian government sites do not answer "
+                                      "visitors from outside India); checked through Google search instead. "
+                                      f"Detail: {_no_answer[p.scheme + '://' + p.netloc]}"}
+    host = p.netloc
     wait = PAUSE_S - (time.time() - _last_hit.get(host, 0))
     if wait > 0:
         time.sleep(wait)
     _last_hit[host] = time.time()
     try:
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en-IN,en;q=0.9,hi;q=0.8"})
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=20) as r:
             data = r.read(MAX_BYTES + 1)
             ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             final = r.geturl()
@@ -297,6 +309,97 @@ def _gemini(parts: List[Dict[str, Any]], json_out: bool = True, search: bool = F
         except Exception as e:
             log.warning("Scheme discovery: Gemini %s failed: %s", model, str(e)[:200])
     return None, []
+
+
+def _gemini_search(prompt: str) -> Tuple[Optional[str], List[Dict[str, str]], Optional[str]]:
+    """Gemini with Google Search (grounding). Returns (answer text, [{uri, title}] of the web pages
+    Google used, error). The error is kept so the officer screen can show WHY a search did not work
+    (e.g. Google search not available for this key)."""
+    if not config.AI_ENABLED:
+        return None, [], "AI is off (no Gemini key / AI helper)"
+    last_err = None
+    for model in config.GEMINI_MODELS:
+        url, headers, relay_timeout = config.gemini_request(model)
+        body = {"contents": [{"parts": [{"text": prompt}]}], "tools": [{"google_search": {}}],
+                "generationConfig": {"temperature": 0.1}}
+        try:
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers)
+            with urllib.request.urlopen(req, timeout=relay_timeout or 90) as r:
+                res = json.loads(r.read().decode("utf-8"))
+            cand = (res.get("candidates") or [{}])[0]
+            text = "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []))
+            chunks = [{"uri": c["web"]["uri"], "title": c["web"].get("title", "")}
+                      for c in ((cand.get("groundingMetadata") or {}).get("groundingChunks") or [])
+                      if (c.get("web") or {}).get("uri")]
+            if text:
+                return text, chunks, None if chunks else "answered without Google results"
+            last_err = "empty answer"
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read().decode("utf-8")).get("error", {}).get("message", "")
+            except Exception:
+                msg = ""
+            last_err = f"HTTP {e.code} {msg[:160]}".strip()
+        except Exception as e:
+            last_err = f"{type(e).__name__}: {str(e)[:160]}"
+        log.warning("Scheme discovery: Google search via %s failed: %s", model, last_err)
+    return None, [], last_err
+
+
+GROUNDED_PROMPT = """Use Google Search to find RELIEF SCHEMES for families hit by disasters in India: {query}
+Today is {today}. Only schemes that are real and currently open or recently announced (ex-gratia, house damage
+relief, crop loss compensation, livestock loss, rebuilding grants, disaster insurance payouts).
+Return ONLY JSON (no other text): {{"schemes": [ ... ]}}, an empty list if you find none. Each scheme, values in
+English, null when the sources do not say it:
+{{"name": "...", "run_by": "...", "provider": one of {providers}, "disaster_types": subset of {disasters},
+ "loss_categories": subset of {categories}, "states": [], "districts": [], "amount_min": null, "amount_max": null,
+ "amount_text": "...", "who_qualifies": "...", "how_to_apply": "...", "documents": subset of {documents},
+ "deadline": "YYYY-MM-DD" or null, "announced": "YYYY-MM-DD" or null, "helpline": null, "apply_url": null,
+ "source_url": "the exact web address of the official page that states this scheme",
+ "summary": {{"en": "one simple sentence", "hi": "...", "bn": "...", "mr": "...", "ta": "...", "te": "..."}}}}
+Never invent amounts, dates, phone numbers or web addresses: only what the search results say."""
+
+
+def _host(u: str) -> str:
+    return (urllib.parse.urlparse(u or "").hostname or "").lower().removeprefix("www.")
+
+
+def grounded_schemes(query: str) -> Tuple[List[Tuple[Dict[str, Any], Dict[str, Any]]], Dict[str, Any]]:
+    """Asks Google (through Gemini) instead of visiting the site ourselves. Used for sites our server
+    cannot reach (many Indian government sites do not answer visitors from abroad) and for fresh
+    announcements. Each scheme keeps the web page Google found it on; a source counts as official only
+    when that page really was among Google's results (so the AI cannot invent an official address)."""
+    text, chunks, err = _gemini_search(GROUNDED_PROMPT.format(
+        query=query, today=_today().isoformat(), providers=PROVIDERS, disasters=DISASTERS,
+        categories=LOSS_CATEGORIES, documents=DOCUMENTS))
+    status = {"query": query, "at": _now(), "ok": bool(text) and not (err and not chunks), "error": err,
+              "google_results": len(chunks), "found": 0}
+    got = _json_from(text)
+    items = got.get("schemes") if isinstance(got, dict) else None
+    hosts = {}
+    for c in chunks:  # Google's own result list: title is usually the site's domain
+        t = (c.get("title") or "").strip().lower()
+        h = _host(t if "://" in t else "//" + t) if "." in t and " " not in t else ""
+        if h:
+            hosts.setdefault(h, c)
+    out = []
+    for s in items or []:
+        if not isinstance(s, dict) or not s.get("name"):
+            continue
+        claimed = str(s.get("source_url") or "")
+        ch = _host(claimed)
+        match = next((c for h, c in hosts.items() if ch and (ch == h or ch.endswith("." + h) or h.endswith("." + ch))), None)
+        if match:  # the page Google really used
+            src = {"url": claimed if claimed.startswith("http") else match["uri"], "title": match["title"],
+                   "via": "google_search", "fetched_at": _now()}
+        elif chunks:
+            src = {"url": chunks[0]["uri"], "title": (chunks[0].get("title") or "Google search result"),
+                   "via": "google_search", "fetched_at": _now(), "official_unconfirmed": True}
+        else:
+            continue  # no Google results behind it: not trusted at all
+        out.append((clean_scheme(s), src))
+    status["found"] = len(out)
+    return out, status
 
 
 def _json_from(text: Optional[str]) -> Any:
@@ -460,9 +563,10 @@ def queue_candidate(scheme: Dict[str, Any], source: Dict[str, Any], origin: str 
     Returns {"action": "queued" | "merged" | "refreshed" | "expired", "id": ...}."""
     now = _now()
     flags = scam_flags(page_text_for_flags + "\n" + json.dumps(scheme, ensure_ascii=False))
+    official_src = is_official(source.get("url", "")) and not source.get("official_unconfirmed")
     trust = ("provider" if origin == "provider" else "community" if origin == "community"
-             else "official" if is_official(source.get("url", "")) else "unverified")
-    src = {**source, "trusted": is_official(source.get("url", "")), "seen_at": now}
+             else "official" if official_src else "unverified")
+    src = {**source, "trusted": official_src, "seen_at": now}
 
     if is_expired(scheme) and origin == "discovered":
         return {"action": "expired"}
@@ -588,28 +692,45 @@ def run_discovery(force: bool = False) -> Dict[str, Any]:
                              "expired": 0}
     budget = [MAX_PAGES_PER_RUN]
     started = time.time()
+    _no_answer.clear()
     try:
+        recheck: List[Tuple[str, str, str]] = []
         for src in load_sources():
             links = _read_page(src["url"], src.get("name", ""), budget, stats, src.get("follow_links", True),
                                src.get("name", ""))
             for link in links:
-                if not db.get_doc(PAGES, link) or src.get("recheck_links"):
+                known = db.get_doc(PAGES, link)
+                if not known or src.get("recheck_links"):
                     _read_page(link, "", budget, stats, False, src.get("name", ""))
-        # fresh announcements found by Google search (through Gemini)
-        searched = 0
-        for q in search_queries():
-            if budget[0] <= 0:
-                break
-            _, webs = _gemini([{"text": f"Find official announcements: {q}. List the relevant pages."}],
-                              json_out=False, search=True)
-            searched += 1
-            for w in webs[:3]:
-                _read_page(w, "", budget, stats, False, "web search")
+                else:  # already seen: re-read later (oldest first) so changed amounts/deadlines are noticed
+                    recheck.append((known.get("last_try") or "", link, src.get("name", "")))
+        for _, link, name in sorted(recheck):
+            _read_page(link, "", budget, stats, False, name)
+        # Sites our server could not read (no answer from abroad, address problems, robots rules):
+        # ask Google what they have announced instead of visiting them. Then fresh announcements.
+        searches: List[Dict[str, Any]] = []
+        failed = [src for src in load_sources()
+                  if (db.get_doc(PAGES, src["url"]) or {}).get("status") == "error"]
+        queries = [(f"site:{_host(src['url'])} relief OR ex-gratia OR compensation OR scheme for disaster affected families",
+                    src) for src in failed[:MAX_SITE_SEARCHES]]
+        queries += [(q, None) for q in search_queries()]
+        for q, src in queries:
+            found, st = grounded_schemes(q)
+            searches.append(st)
+            for scheme, source in found:
+                r = queue_candidate(scheme, source)
+                stats[r["action"]] = stats.get(r["action"], 0) + 1
+            if src is not None:
+                page = db.get_doc(PAGES, src["url"]) or {"url": src["url"]}
+                page["via_search"] = {k: st[k] for k in ("at", "ok", "error", "google_results", "found")}
+                db.save_doc(PAGES, src["url"], page)
+        searched = len(searches)
         stats["searches"] = searched
     finally:
         stats["pages"] = MAX_PAGES_PER_RUN - budget[0]
         meta = {"last_run": _now(), "last_run_ts": time.time(), "seconds": round(time.time() - started),
-                "stats": stats, "running_since": None, "ai": config.AI_ENABLED}
+                "stats": stats, "running_since": None, "ai": config.AI_ENABLED,
+                "searches": locals().get("searches", [])}
         db.set_meta("scheme_discovery", meta)
     log.info("Scheme discovery finished: %s", stats)
     return meta

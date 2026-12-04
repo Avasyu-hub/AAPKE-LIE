@@ -259,6 +259,18 @@ export const SchemeReview: React.FC = () => {
               {sources.run.ai === false && <span style={{ color: '#C0392B' }}> · AI is off, so pages could not be read</span>}
             </div>
           )}
+          {Array.isArray(sources?.run?.searches) && sources!.run.searches.length > 0 && (
+            <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '8px 10px', backgroundColor: '#FFF', fontSize: '0.84rem', textAlign: 'left' }}>
+              <b>Google searches in the last run</b>
+              {sources!.run.searches.map((q: any, i: number) => (
+                <div key={i} style={{ color: q.ok ? 'var(--text-main)' : '#8A5A00', fontWeight: 600, marginTop: 3 }}>
+                  {q.ok ? '✓' : '✗'} {String(q.query).slice(0, 90)}{String(q.query).length > 90 ? '…' : ''}: {q.ok
+                    ? `${q.google_results} Google result(s), ${q.found} scheme(s)`
+                    : `did not work (${q.error || 'no answer'})`}
+                </div>
+              ))}
+            </div>
+          )}
           <div>
             <button className="btn-pill btn-orange-pill" style={btn} disabled={sources?.running}
               onClick={async () => { await runSchemeSearch(); setMsg('Search started. It takes a few minutes; refresh to see results.'); load(); }}>
@@ -277,6 +289,13 @@ export const SchemeReview: React.FC = () => {
                 {s.status === 'ok' ? `Read ${s.last_try?.slice(0, 10)}${s.changed_at ? ` · last change ${s.changed_at.slice(0, 10)}` : ''}${s.schemes_found != null ? ` · ${s.schemes_found} scheme(s) on this page` : ''}`
                   : s.status === 'error' ? `Could not read: ${s.error}` : 'Not read yet'}
               </div>
+              {s.via_search && (
+                <div style={{ fontWeight: 700, marginTop: 4, color: s.via_search.ok ? '#1E6B3A' : '#8A5A00' }}>
+                  {s.via_search.ok
+                    ? `Checked through Google search instead: ${s.via_search.google_results} result(s), ${s.via_search.found} scheme(s) found`
+                    : `Google search route did not work: ${s.via_search.error || 'no answer'}`}
+                </div>
+              )}
               <button className="btn-pill btn-outline-pill" style={{ ...btn, minHeight: 32, marginTop: 6 }}
                 onClick={async () => { await saveSchemeSource(s.url, s.name, true); load(); }}>Switch off</button>
             </div>
