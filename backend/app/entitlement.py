@@ -114,7 +114,7 @@ def calculate_relief(losses: List[Dict[str, Any]], crop_insured: Optional[bool] 
                     "rate": rate,
                     "amount": amt,
                     "claimed_amount": claimed_amt if claimed_amt > 0 else None,
-                    "note": f"Crop input subsidy (capped at 2 ha per farmer)"
+                    "note": "Crop input subsidy (capped at 2 ha per farmer)"
                 })
             else:
                 unmatched.append({"category": cat, "item": item, "quantity": qty, "reason": "Exceeded 2 hectare SDRF farmer ceiling"})

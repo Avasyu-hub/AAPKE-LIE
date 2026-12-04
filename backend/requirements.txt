@@ -16,4 +16,5 @@ cloudinary>=1.40.0
 python-dotenv
 shapely>=2.0.4
 rasterio>=1.3.10
+numpy>=1.26  # used directly by satellite_change.py and disaster_areas.py (was only installed via rasterio)
 pypdf>=4.2.0

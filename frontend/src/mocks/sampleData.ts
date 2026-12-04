@@ -314,10 +314,11 @@ export const MOCK_STAFF_CLAIMS: StaffClaimOut[] = [
 ];
 
 // Helper to provide fully localized mock data whenever language switches
-export function getLocalizedSampleClaim(t: (key: string, defaultValue?: string) => string): ClaimOut {
+// Any i18next t() works here (it returns the translated string).
+export function getLocalizedSampleClaim(t: (key: string, defaultValue?: any) => any): ClaimOut {
   return {
     ...MOCK_SAMPLE_CLAIM,
-    transcript: t('mock.sunitaTranscript', MOCK_SAMPLE_CLAIM.transcript),
+    transcript: t('mock.sunitaTranscript', MOCK_SAMPLE_CLAIM.transcript ?? undefined),
     follow_up_questions: [
       {
         field: "bank_account_number",
