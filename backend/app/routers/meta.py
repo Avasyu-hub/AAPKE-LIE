@@ -2,9 +2,12 @@
 System Health and Meta Information Router
 """
 from app import image_storage
+import logging
+import os
 from fastapi import APIRouter
 from .. import config, entitlement, proofs, schemes
 from ..db import db
+log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["meta"])
 
@@ -157,4 +160,40 @@ async def services_check():
     )
     data = {"gemini": gem, "cloudinary": cld, "firestore": fs, "checked_at": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())}
     _svc_cache.update(at=_time.time(), data=data)
+    return data
+
+
+# ---------------------------------------------------------------- Android app self-update
+_app_cache = {"at": 0.0, "data": None}
+APP_MANIFEST_URL = os.getenv(
+    "APP_MANIFEST_URL",
+    f"https://github.com/{os.getenv('APP_RELEASES_REPO', 'Avasyu-hub/AAPKE-LIE')}/releases/download/app-latest/app-manifest.json",
+)
+_MANIFEST_KEYS = ("versionCode", "nativeFp", "bundleId", "bundleUrl", "checksum", "apkUrl", "notes", "builtAt")
+
+
+def _read_app_manifest():
+    with _ureq.urlopen(_ureq.Request(APP_MANIFEST_URL, headers={"User-Agent": "aapke-liye-server"}), timeout=15) as r:
+        m = _json.loads(r.read().decode("utf-8"))
+    out = {k: m.get(k) for k in _MANIFEST_KEYS}
+    ok = (isinstance(out["versionCode"], int) and out["bundleId"] and out["nativeFp"]
+          and str(out["bundleUrl"] or "").startswith("https://") and str(out["apkUrl"] or "").startswith("https://")
+          and _re.fullmatch(r"[0-9a-f]{64}", str(out["checksum"] or "")))
+    if not ok:
+        raise ValueError("app manifest is incomplete")
+    return {"available": True, **out}
+
+
+@router.get("/app/latest")
+async def app_latest():
+    """Newest Android app published by the GitHub build (APK + live-update screens), for the app's
+    self-update. Re-read from GitHub at most every 5 minutes. Last good answer kept if GitHub fails."""
+    if _app_cache["data"] and _time.time() - _app_cache["at"] < 300:
+        return _app_cache["data"]
+    try:
+        data = await _asyncio.to_thread(_read_app_manifest)
+    except Exception as e:
+        log.info("App manifest not available: %s", e)
+        data = _app_cache["data"] or {"available": False}
+    _app_cache.update(at=_time.time(), data=data)
     return data

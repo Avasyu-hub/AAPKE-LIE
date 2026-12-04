@@ -716,5 +716,12 @@
     "found": "{{n}} pattern(s) worth a look",
     "none": "No unusual patterns across claims.",
     "summary": "{{n}} claims · median Rs. {{median}} · {{inside}} inside disaster area"
+  },
+  "update": {
+    "apk_available": "A new version of Aapke Liye is available. Please download and install it.",
+    "ready": "An update is ready. It will start the next time you open the app.",
+    "download": "Download update",
+    "restart_now": "Update now",
+    "later": "Later"
   }
 }

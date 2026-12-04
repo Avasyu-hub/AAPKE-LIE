@@ -1,5 +1,9 @@
-# Builds the Aapke Liye Android app (with the automatic phone-to-phone relay) on every push.
-# Download it from the run page: Actions -> "Android app" -> latest run -> Artifacts -> aapke-liye-apk.
+# Builds the Aapke Liye Android app (with the automatic phone-to-phone relay) on every push, and
+# publishes it for self-update on the "app-latest" release:
+#   aapke-liye.apk     the app (download link for new installs and native updates)
+#   app-bundle.zip     the app's screens, sent to installed apps as a live update (no reinstall)
+#   app-manifest.json  what the server passes on at GET /app/latest
+# Also downloadable from the run page: Actions -> "Android app" -> latest run -> Artifacts.
 name: Android app
 
 on:
@@ -7,6 +11,9 @@ on:
     branches: [main, mesh-v2]
     paths: ["frontend/**", ".github/workflows/android-apk.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: write # to publish the app-latest release
 
 jobs:
   apk:
@@ -30,6 +37,13 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Version info for self-update
+        working-directory: frontend
+        run: |
+          echo "VITE_NATIVE_FP=$(node scripts/native-fingerprint.js)" >> "$GITHUB_ENV"
+          echo "VITE_BUNDLE_ID=b${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+
       - name: Build the website for the app
         working-directory: frontend
         run: |
@@ -52,3 +66,37 @@ jobs:
           name: aapke-liye-apk
           path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish for self-update (main branch only)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p out
+          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk out/aapke-liye.apk
+          (cd frontend/dist && zip -qr ../../out/app-bundle.zip .)   # index.html at the zip root
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/app-latest"
+          export NOTES="$(git log -1 --pretty=%s | head -c 200)"
+          python3 - <<PY
+          import hashlib, json, os
+          z = open("out/app-bundle.zip", "rb").read()
+          m = {
+              "versionCode": int(os.environ["APP_VERSION_CODE"]),
+              "nativeFp": os.environ["VITE_NATIVE_FP"],
+              "bundleId": os.environ["VITE_BUNDLE_ID"],
+              "bundleUrl": "$BASE/app-bundle.zip",
+              "checksum": hashlib.sha256(z).hexdigest(),
+              "apkUrl": "$BASE/aapke-liye.apk",
+              "notes": os.environ.get("NOTES", ""),
+              "builtAt": os.popen("date -u +%Y-%m-%dT%H:%M:%SZ").read().strip(),
+          }
+          json.dump(m, open("out/app-manifest.json", "w"), indent=2)
+          print(json.dumps(m, indent=2))
+          PY
+          gh release view app-latest >/dev/null 2>&1 || \
+            gh release create app-latest --title "Aapke Liye app (latest)" \
+              --notes "Always the newest Android app. Download aapke-liye.apk to install." --latest=false
+          # Files first, manifest last, so the manifest never points at files that are not there yet.
+          gh release upload app-latest out/aapke-liye.apk out/app-bundle.zip --clobber
+          gh release upload app-latest out/app-manifest.json --clobber

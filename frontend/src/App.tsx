@@ -11,6 +11,7 @@ import Prepare from './pages/Prepare';
 import Mesh from './pages/Mesh';
 import Confirm from './pages/Confirm';
 import { OfflineBanner } from './components/OfflineBanner';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { A11yProvider } from './utils/accessibility';
 import { prepareRelay } from './api/client';
 
@@ -27,6 +28,7 @@ const App: React.FC = () => {
     <A11yProvider>
       <div className="app-container" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         <OfflineBanner />
+        <AppUpdateBanner />
         <TopNav />
         <main style={{ flex: 1 }}>
           <Routes>
