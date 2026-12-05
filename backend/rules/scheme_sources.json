@@ -1,5 +1,5 @@
 {
-  "_note": "Starter list of trusted places the daily scheme finder reads (backend/app/scheme_discovery.py). Each run reads the page, then up to 8 links on it that mention relief, ex-gratia, compensation, scheme, flood, cyclone... Add or switch off sources on the officer screen (Schemes -> Sources) without changing code. The run log shows which sources fail, so this list can be corrected over time. Sites our server cannot reach (many Indian government sites do not answer visitors from abroad, or forbid automatic visitors) are checked through Google search instead (Gemini grounding), so no source is ever lost.",
+  "_note": "Starter list of trusted places the daily scheme finder reads (backend/app/scheme_discovery.py). Each run reads the page, then up to 8 links on it that mention relief, ex-gratia, compensation, scheme, flood, cyclone... Add or switch off sources on the officer screen (Schemes -> Sources) without changing code. The run log shows which sources fail, so this list can be corrected over time. Sites our server cannot reach (many Indian government sites do not answer visitors from abroad, or forbid automatic visitors) are checked through Google search instead (Gemini grounding), so no source is ever lost. News sources (kind: news) are read because Indian news sites answer servers abroad; only articles about relief money or help being announced are followed, and every item found is marked 'News report: needs checking'.",
   "sources": [
     {
       "name": "PIB press releases (English)",
@@ -67,6 +67,42 @@
     {
       "name": "SEEDS India (NGO rebuilding)",
       "url": "https://www.seedsindia.org/"
+    },
+    {
+      "name": "Down To Earth - natural disasters",
+      "url": "https://www.downtoearth.org.in/natural-disasters",
+      "kind": "news",
+      "notes": "News report: anything found here must be confirmed with the official notice before approval."
+    },
+    {
+      "name": "The Hindu - national news",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+      "kind": "news",
+      "notes": "News report: anything found here must be confirmed with the official notice before approval."
+    },
+    {
+      "name": "The Indian Express - India",
+      "url": "https://indianexpress.com/section/india/feed/",
+      "kind": "news",
+      "notes": "News report: anything found here must be confirmed with the official notice before approval."
+    },
+    {
+      "name": "Hindustan Times - India",
+      "url": "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+      "kind": "news",
+      "notes": "News report: anything found here must be confirmed with the official notice before approval."
+    },
+    {
+      "name": "Times of India - India",
+      "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+      "kind": "news",
+      "notes": "News report: anything found here must be confirmed with the official notice before approval."
+    },
+    {
+      "name": "NDTV - India news",
+      "url": "https://feeds.feedburner.com/ndtvnews-india-news",
+      "kind": "news",
+      "notes": "News report: anything found here must be confirmed with the official notice before approval."
     }
   ]
 }

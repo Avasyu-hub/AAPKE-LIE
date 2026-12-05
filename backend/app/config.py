@@ -67,6 +67,10 @@ GEMINI_SEARCH_MODELS = [
     m.strip() for m in os.getenv("GEMINI_SEARCH_MODELS", "gemini-2.5-flash-lite,gemini-2.5-flash").split(",") if m.strip()
 ]
 
+# Google search in the scheme finder: "auto" (default) tries it and, if this Gemini key does not allow it
+# (free plan), skips it for a week; "off" never tries; "on" always tries.
+SCHEME_GOOGLE_SEARCH = (os.getenv("SCHEME_GOOGLE_SEARCH", "auto").strip().lower() or "auto")
+
 # Supported regional languages
 SUPPORTED_LANGUAGES = ["en", "hi", "bn", "mr", "ta", "te"]
 

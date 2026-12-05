@@ -18,6 +18,7 @@ const TRUST: Record<string, { label: string; bg: string; fg: string }> = {
   official: { label: 'Official source (.gov.in / .nic.in)', bg: '#E3F2E8', fg: '#1E6B3A' },
   provider: { label: 'Posted by provider', bg: '#E6EEFB', fg: '#0B4EA2' },
   unverified: { label: 'Needs checking (not a government site)', bg: '#FFF4E0', fg: '#8A5A00' },
+  news: { label: 'News report: confirm with the official notice before approving', bg: '#EEF0FF', fg: '#33408A' },
   community: { label: 'Reported by community', bg: '#F3E8FB', fg: '#6B3FA0' },
 };
 
@@ -263,10 +264,10 @@ export const SchemeReview: React.FC = () => {
             <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '8px 10px', backgroundColor: '#FFF', fontSize: '0.84rem', textAlign: 'left' }}>
               <b>Google searches in the last run</b>
               {sources!.run.searches.map((q: any, i: number) => (
-                <div key={i} style={{ color: q.ok ? 'var(--text-main)' : '#8A5A00', fontWeight: 600, marginTop: 3 }}>
-                  {q.ok ? '✓' : '✗'} {String(q.query).slice(0, 90)}{String(q.query).length > 90 ? '…' : ''}: {q.ok
+                <div key={i} style={{ color: q.ok || q.skipped ? 'var(--text-muted)' : '#8A5A00', fontWeight: 600, marginTop: 3 }}>
+                  {q.skipped ? '–' : q.ok ? '✓' : '✗'} {String(q.query).slice(0, 90)}{String(q.query).length > 90 ? '…' : ''}: {q.ok
                     ? `${q.google_results} Google result(s), ${q.found} scheme(s)`
-                    : `did not work (${q.error || 'no answer'})`}
+                    : q.skipped ? q.error : `did not work (${q.error || 'no answer'})`}
                 </div>
               ))}
             </div>
@@ -282,7 +283,7 @@ export const SchemeReview: React.FC = () => {
             <div key={s.url} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '8px 10px', backgroundColor: '#FFF', textAlign: 'left', fontSize: '0.86rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <b>{s.name}</b>
-                <span style={pill(s.official ? '#E3F2E8' : '#FFF4E0', s.official ? '#1E6B3A' : '#8A5A00')}>{s.official ? 'Official site' : 'Not a government site'}</span>
+                <span style={pill(s.official ? '#E3F2E8' : '#FFF4E0', s.official ? '#1E6B3A' : '#8A5A00')}>{s.official ? 'Official site' : (s as any).kind === 'news' ? 'News site' : 'Not a government site'}</span>
               </div>
               <a href={s.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text-muted)' }}>{s.url}</a>
               <div style={{ fontWeight: 600, color: s.status === 'error' ? '#C0392B' : 'var(--text-muted)' }}>

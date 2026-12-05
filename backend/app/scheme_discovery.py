@@ -49,7 +49,7 @@ LIVE = "schemes"                 # approved schemes families can see
 QUEUE = "scheme_candidates"      # review queue (pending / approved / rejected / expired)
 PAGES = "scheme_pages"           # what was fetched: fingerprint, last check, result
 
-MAX_PAGES_PER_RUN = 40           # whole run, all sources together
+MAX_PAGES_PER_RUN = 60           # whole run, all sources together
 MAX_LINKS_PER_SOURCE = 8         # promising links followed from one listing page per run
 MAX_BYTES = 8 * 1024 * 1024
 PAUSE_S = 3.0                    # between requests to the same site
@@ -74,6 +74,17 @@ KEYWORDS = re.compile(
     r"crop\s+loss|house\s+damage|rehabilitat|insurance|claim|ত্রাণ|क्षतिपूर्ति|राहत|अनुग्रह",
     re.I,
 )
+# News pages are full of disaster stories; only follow ones about MONEY or HELP being announced.
+NEWS_RELIEF = re.compile(
+    r"ex[\s-]?gratia|compensation|relief\s+(package|fund|amount|money|assistance|scheme|measures)|"
+    r"financial\s+(aid|assistance|help)|announc\w*.{0,60}(lakh|crore|₹|rs\.?\s?\d)|"
+    r"(lakh|crore).{0,40}(relief|aid|assistance|compensation|affected)|crop\s+(loss|damage).{0,40}(compensat|relief|insurance|claim)|"
+    r"pmfby|fasal\s+bima|awas\s+yojana|rehabilitation\s+(package|scheme)|"
+    r"অনুদান|ক্ষতিপূরণ|ত্রাণ|मुआवजा|मुआवज़ा|अनुग्रह|राहत\s+राशि|आर्थिक\s+सहायता",
+    re.I,
+)
+MAX_NEWS_LINKS = 5               # articles followed per news feed per run
+
 SCAM_SIGNS = [
     (r"\b(registration|processing|application|service)\s+(fee|charge)s?\b", "asks for a fee to apply"),
     (r"\b(pay|deposit|transfer)\s+(rs\.?|₹|inr)\s*\d", "asks the family to pay money"),
@@ -165,7 +176,7 @@ def fetch(url: str) -> Dict[str, Any]:
     p = urllib.parse.urlparse(url)
     if f"{p.scheme}://{p.netloc}" in _no_answer:
         return {"ok": False, "error": "site did not answer our server (many Indian government sites do not answer "
-                                      "visitors from outside India); checked through Google search instead. "
+                                      "visitors from outside India). "
                                       f"Detail: {_no_answer[p.scheme + '://' + p.netloc]}"}
     host = p.netloc
     wait = PAUSE_S - (time.time() - _last_hit.get(host, 0))
@@ -244,7 +255,7 @@ def page_text(res: Dict[str, Any]) -> Tuple[str, List[Tuple[str, str]], str]:
         links, parts = [], []
         for it in items[:60]:
             t = html.unescape(re.sub(r"<[^>]+>|<!\[CDATA\[|\]\]>", "", (re.search(r"<title>(.*?)</title>", it, re.S) or [None, ""])[1]))
-            l = html.unescape((re.search(r"<link>(.*?)</link>", it, re.S) or [None, ""])[1]).strip()
+            l = html.unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", (re.search(r"<link>(.*?)</link>", it, re.S) or [None, ""])[1])).strip()
             parts.append(t.strip())
             if l:
                 links.append((l, t.strip()))
@@ -263,7 +274,8 @@ def fingerprint(text: str) -> str:
     return hashlib.sha256(re.sub(r"\s+", " ", text or "").strip().lower().encode("utf-8")).hexdigest()
 
 
-def promising_links(links: List[Tuple[str, str]], source_url: str, limit: int) -> List[str]:
+def promising_links(links: List[Tuple[str, str]], source_url: str, limit: int,
+                    pattern: "re.Pattern[str]" = KEYWORDS) -> List[str]:
     """Links worth reading: relief words in the link text or address, same site or another .gov.in."""
     src_host = urllib.parse.urlparse(source_url).hostname or ""
     root = ".".join(src_host.split(".")[-3:])
@@ -275,7 +287,7 @@ def promising_links(links: List[Tuple[str, str]], source_url: str, limit: int) -
             continue
         if not (h.endswith(root) or is_official(href)):
             continue
-        if not KEYWORDS.search(label + " " + urllib.parse.unquote(href)):
+        if not pattern.search(label + " " + urllib.parse.unquote(href)):
             continue
         seen.add(href)
         out.append(href)
@@ -324,7 +336,7 @@ def _gemini_search(prompt: str) -> Tuple[Optional[str], List[Dict[str, str]], Op
         return None, [], _search_blocked
     last_err = None
     models = list(dict.fromkeys(config.GEMINI_SEARCH_MODELS + config.GEMINI_MODELS))
-    quota_refusals = 0
+    quota_refusals = 0  # 429 (quota / not allowed on this plan), 403, 404 (model not offered to this key)
     for model in models:
         url, headers, relay_timeout = config.gemini_request(model)
         body = {"contents": [{"parts": [{"text": prompt}]}], "tools": [{"google_search": {}}],
@@ -347,7 +359,7 @@ def _gemini_search(prompt: str) -> Tuple[Optional[str], List[Dict[str, str]], Op
             except Exception:
                 msg = ""
             last_err = f"{model}: HTTP {e.code} {msg[:140]}".strip()
-            if e.code == 429:
+            if e.code in (403, 404, 429):
                 quota_refusals += 1
         except Exception as e:
             last_err = f"{model}: {type(e).__name__}: {str(e)[:140]}"
@@ -580,7 +592,7 @@ def queue_candidate(scheme: Dict[str, Any], source: Dict[str, Any], origin: str 
     flags = scam_flags(page_text_for_flags + "\n" + json.dumps(scheme, ensure_ascii=False))
     official_src = is_official(source.get("url", "")) and not source.get("official_unconfirmed")
     trust = ("provider" if origin == "provider" else "community" if origin == "community"
-             else "official" if official_src else "unverified")
+             else "official" if official_src else "news" if source.get("kind") == "news" else "unverified")
     src = {**source, "trusted": official_src, "seen_at": now}
 
     if is_expired(scheme) and origin == "discovered":
@@ -664,7 +676,7 @@ def search_queries() -> List[str]:
 
 
 def _read_page(url: str, title: str, budget: List[int], stats: Dict[str, int], follow: bool,
-               source_name: str = "") -> List[str]:
+               source_name: str = "", kind: str = "", extract: bool = True) -> List[str]:
     """Fetches one page if the budget allows, reads it if new/changed. Returns links worth following."""
     if budget[0] <= 0:
         return []
@@ -684,13 +696,18 @@ def _read_page(url: str, title: str, budget: List[int], stats: Dict[str, int], f
     if changed:
         state["changed_at"] = _now()
         stats["changed"] += 1
+    if changed and extract:
         found = extract_schemes(text, res["url"], res["data"] if res["type"] == "application/pdf" else None)
         state["schemes_found"] = len(found)
         for s in found:
-            r = queue_candidate(s, {"url": res["url"], "title": (page_title or title or source_name)[:200],
-                                    "fetched_at": _now()}, page_text_for_flags=text)
+            src_info = {"url": res["url"], "title": (page_title or title or source_name)[:200], "fetched_at": _now()}
+            if kind == "news":
+                src_info.update(kind="news", outlet=source_name)
+            r = queue_candidate(s, src_info, page_text_for_flags=text)
             stats[r["action"]] = stats.get(r["action"], 0) + 1
     db.save_doc(PAGES, url, state)
+    if follow and kind == "news":
+        return promising_links(links, res["url"], MAX_NEWS_LINKS, NEWS_RELIEF)
     if follow:
         return promising_links(links, res["url"], MAX_LINKS_PER_SOURCE)
     return []
@@ -712,12 +729,15 @@ def run_discovery(force: bool = False) -> Dict[str, Any]:
     try:
         recheck: List[Tuple[str, str, str]] = []
         for src in load_sources():
+            kind = src.get("kind", "")
             links = _read_page(src["url"], src.get("name", ""), budget, stats, src.get("follow_links", True),
-                               src.get("name", ""))
+                               src.get("name", ""), kind=kind, extract=kind != "news")
             for link in links:
                 known = db.get_doc(PAGES, link)
                 if not known or src.get("recheck_links"):
-                    _read_page(link, "", budget, stats, False, src.get("name", ""))
+                    _read_page(link, "", budget, stats, False, src.get("name", ""), kind=kind)
+                elif kind == "news":
+                    continue  # a news article does not change; read once
                 else:  # already seen: re-read later (oldest first) so changed amounts/deadlines are noticed
                     recheck.append((known.get("last_try") or "", link, src.get("name", "")))
         for _, link, name in sorted(recheck):
@@ -727,9 +747,21 @@ def run_discovery(force: bool = False) -> Dict[str, Any]:
         searches: List[Dict[str, Any]] = []
         failed = [src for src in load_sources()
                   if (db.get_doc(PAGES, src["url"]) or {}).get("status") == "error"]
+        mode = config.SCHEME_GOOGLE_SEARCH
+        until = meta.get("search_blocked_until_ts", 0)
+        skip_why = None
+        if mode == "off":
+            skip_why = "switched off in the server settings (SCHEME_GOOGLE_SEARCH=off)"
+        elif mode == "auto" and time.time() < until:
+            skip_why = ("not available on this Gemini key (free plan) - skipped; tries again on "
+                        f"{datetime.fromtimestamp(until, timezone.utc).date().isoformat()}")
+        if skip_why:
+            failed, searches = [], [{"query": "Google search", "at": _now(), "ok": False, "skipped": True,
+                                     "error": skip_why, "google_results": 0, "found": 0}]
         queries = [(f"site:{_host(src['url'])} relief OR ex-gratia OR compensation OR scheme for disaster affected families",
                     src) for src in failed[:MAX_SITE_SEARCHES]]
-        queries += [(q, None) for q in search_queries()]
+        if not skip_why:
+            queries += [(q, None) for q in search_queries()]
         for q, src in queries:
             found, st = grounded_schemes(q)
             searches.append(st)
@@ -740,13 +772,16 @@ def run_discovery(force: bool = False) -> Dict[str, Any]:
                 page = db.get_doc(PAGES, src["url"]) or {"url": src["url"]}
                 page["via_search"] = {k: st[k] for k in ("at", "ok", "error", "google_results", "found")}
                 db.save_doc(PAGES, src["url"], page)
-        searched = len(searches)
+        searched = 0 if skip_why else len(searches)
+        if not skip_why and mode == "auto" and _search_blocked:
+            meta["search_blocked_until_ts"] = time.time() + 7 * 86400  # free key: don't retry every day
         stats["searches"] = searched
     finally:
         stats["pages"] = MAX_PAGES_PER_RUN - budget[0]
         meta = {"last_run": _now(), "last_run_ts": time.time(), "seconds": round(time.time() - started),
                 "stats": stats, "running_since": None, "ai": config.AI_ENABLED,
-                "searches": locals().get("searches", [])}
+                "searches": locals().get("searches", []),
+                "search_blocked_until_ts": meta.get("search_blocked_until_ts", 0)}
         db.set_meta("scheme_discovery", meta)
     log.info("Scheme discovery finished: %s", stats)
     return meta
