@@ -125,19 +125,25 @@ async def upload_audio(
         audio_bytes, content_type, language, existing_fields=claim.get("fields"), asked=asked
     )
 
-    claim["transcript"] = result.get("transcript") or claim.get("transcript")
-    claim["fields"] = result.get("fields", claim.get("fields"))
-    claim["missing_fields"] = result.get("missing_fields", [])
-    claim["follow_up_questions"] = result.get("follow_up_questions", [])
-    if claim["fields"].get("disaster_type"):
-        claim["disaster_type"] = claim["fields"]["disaster_type"]
-
-    _recalculate_claim(claim)
-    interview.advance(claim, "answer")
+    ai_ok = bool(result.get("ai_state"))
+    if ai_ok:
+        claim["transcript"] = result.get("transcript") or claim.get("transcript")
+        claim["fields"] = result.get("fields", claim.get("fields"))
+        claim["missing_fields"] = result.get("missing_fields", [])
+        claim["follow_up_questions"] = result.get("follow_up_questions", [])
+        if claim["fields"].get("disaster_type"):
+            claim["disaster_type"] = claim["fields"]["disaster_type"]
+        _recalculate_claim(claim)
+        interview.advance(claim, "answer")
+        claim["ai_unavailable"] = False
+    else:
+        # The AI could not be reached, so the recording could not be understood. Do NOT count it as an
+        # answer (the same question stays) and tell the person to type instead of repeating themselves.
+        claim["ai_unavailable"] = True
     claim["recordings"].append({
         "id": len(claim["recordings"]) + 1,
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
-        "status": "processed",
+        "status": "processed" if ai_ok else "not_understood_ai_unavailable",
     })
 
     db.save_claim(claim_id, claim)
@@ -162,6 +168,7 @@ async def send_text(
     )
     if not result.get("ai_state"):  # AI unavailable: still use simple typed answers (name, phone, date, place)
         result["fields"] = interview.fallback_fill(dict(result.get("fields") or {}), iv.get("current"), body.text)
+    claim["ai_unavailable"] = not result.get("ai_state")
 
     prior = claim.get("transcript", "")
     claim["transcript"] = f"{prior}\n{body.text}".strip() if prior else body.text

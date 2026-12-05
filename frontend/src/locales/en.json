@@ -782,7 +782,8 @@
       "name": "Name",
       "phone": "Phone",
       "family": "Family"
-    }
+    },
+    "aiDown": "Our voice assistant is not reachable right now, so we could not understand that recording. Please type your answer below, or try speaking again in a few minutes."
   },
   "reraise": {
     "title": "Is your claim stuck?",

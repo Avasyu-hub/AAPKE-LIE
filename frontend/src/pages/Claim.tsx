@@ -680,6 +680,11 @@ export const Claim: React.FC = () => {
             {isRecording && iv && !iv.done && (
               <p style={{ margin: '8px 0 0 0', fontWeight: 800, color: 'var(--accent)' }}>{t('interview.listening', 'Listening… speak now')}</p>
             )}
+            {(claim as any).ai_unavailable && !isRecording && !loading && (
+              <p role="alert" style={{ margin: '8px 0 0 0', fontWeight: 700, color: '#8A5A00', backgroundColor: '#FFF6DD', border: '1px solid #E8C36A', borderRadius: 8, padding: '8px 10px' }}>
+                {t('interview.aiDown', 'Our voice assistant is not reachable right now, so we could not understand that recording. Please type your answer below, or try speaking again in a few minutes.')}
+              </p>
+            )}
             {noSpeech && !isRecording && (
               <p style={{ margin: '8px 0 0 0', fontWeight: 700, color: 'var(--accent)' }}>
                 {t('interview.noSpeech', "I didn't hear anything. Tap the microphone to answer.")}

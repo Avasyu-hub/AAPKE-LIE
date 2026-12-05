@@ -6,6 +6,7 @@
 //                         screens can be shown with no backend running.
 //
 // When offline, transparently falls back to IndexedDB local claim storage & queue.
+import { Capacitor } from '@capacitor/core';
 import * as mock from './mockClient';
 import i18n from '../i18n';
 import type { LiveScheme, SchemeCandidate, SchemeSource } from '../types/api';
@@ -707,20 +708,47 @@ export async function submitClaim(claimId: string): Promise<ClaimOut> {
   return claim;
 }
 
+/** In the Android app the built-in browser cannot save files, so a download is turned into a
+ *  one-time link (10 minutes, works once) and opened in the phone's normal browser, which saves it. */
+const IN_APP = (() => { try { return Capacitor.isNativePlatform(); } catch { return false; } })();
+
+function openOutside(path: string) {
+  window.location.href = `${API_URL}${path}`; // the app opens other websites in Chrome
+}
+
+function saveBlobInBrowser(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/** Saves a file the app already has: normal download on the web, through Chrome in the app. */
+export async function saveFile(blob: Blob, filename: string) {
+  if (!IN_APP || DEMO_MODE || !API_URL) return saveBlobInBrowser(blob, filename);
+  const fd = new FormData();
+  fd.append('file', blob, filename);
+  fd.append('filename', filename);
+  const link = await request<{ path: string }>('/downloads', { method: 'POST', body: fd });
+  openOutside(link.path);
+}
+
 /** Downloads the relief form PDF and opens the browser's save dialog. */
 export async function getClaimPdf(claimId: string): Promise<Blob> {
   if (!DEMO_MODE && claimId.startsWith('offline-')) {
     throw new Error('The relief form PDF is made when your claim reaches the server. Try again when you have signal.');
   }
+  if (IN_APP && !DEMO_MODE && API_URL) {
+    const link = await request<{ path: string }>(`/claims/${claimId}/pdf/link`, { method: 'POST', claimId });
+    openOutside(link.path);
+    return new Blob();
+  }
   const blob = DEMO_MODE ? await mock.getClaimPdf(claimId) : await request<Blob>(`/claims/${claimId}/pdf`, { claimId });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `relief-claim-${claimId}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  saveBlobInBrowser(blob, `relief-claim-${claimId}.pdf`);
   return blob;
 }
 
@@ -752,14 +780,7 @@ export async function draftDocument(claimId: string, docType: string): Promise<D
 
 /** Saves text as a .txt file (opens the browser's save dialog). */
 export function saveTextFile(text: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  void saveFile(new Blob([text], { type: 'text/plain;charset=utf-8' }), filename);
 }
 
 // ---------- officials ----------
@@ -1189,6 +1210,7 @@ export async function getClaimDocuments(claimId: string): Promise<ClaimDocuments
 
 async function openBlob(path: string, init: any) {
   const blob = await request<Blob>(path, init);
+  if (IN_APP) return saveFile(blob, path.split('/').slice(-2, -1)[0] || 'document');
   const url = URL.createObjectURL(blob);
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
