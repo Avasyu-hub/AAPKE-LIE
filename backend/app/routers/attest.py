@@ -58,6 +58,7 @@ async def summary(token: str):
         "district": f.get("district"),
         "disaster_type": f.get("disaster_type") or claim.get("disaster_type"),
         "submitted_at": claim.get("submitted_at"),
+        "date_of_incident": f.get("date_of_incident"),
         "losses": [l.get("type") for l in f.get("losses", []) if isinstance(l, dict)][:6],
         "confirmations": len(claim.get("attestations") or []),
     }

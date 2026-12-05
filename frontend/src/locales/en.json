@@ -179,7 +179,7 @@
     "acceptedProof": "Accepted Proof Substitutions for Lost Papers:",
     "submitClaim": "Submit Official Claim Package",
     "step6Title": "Claim Submitted Successfully!",
-    "step6Subtitle": "Your official disaster relief application has been cryptographically signed and submitted to the Block Development Office (BDO).",
+    "step6Subtitle": "Your relief application has been signed and sent to the relief officer for verification. Keep your claim number safe.",
     "claimRefLabel": "Your Official Claim Reference Number:",
     "copyId": "Copy ID",
     "copied": "Copied ✓",
@@ -248,11 +248,13 @@
     "step6SavedSubtitle": "There is no network right now. It will be sent and submitted automatically when the signal returns, or a neighbour can carry it for you from the Mesh page.",
     "drafting": "Preparing letter…",
     "heroCta": "Start Relief Claim",
-    "papersInVault": "{{count}} papers in vault"
+    "papersInVault": "{{count}} papers in vault",
+    "alsoPreparedSubtitleNoLoss": "If any of your papers were lost or damaged, these ready-to-sign letters help you get copies from the right office:",
+    "dlLinked": "DigiLocker connected: {{count}} documents"
   },
   "track": {
     "title": "Track Your Relief Claim",
-    "subtitle": "Check real-time verification progress by District Authorities, Field Inspectors, and Direct Bank Transfer (DBT).",
+    "subtitle": "See where your claim is with the relief office, step by step.",
     "placeholder": "e.g. CLM-2026-WB-8492",
     "inputAria": "Claim ID input",
     "trackBtn": "Track",
@@ -345,8 +347,8 @@
   "footer": {
     "team": "Team Avyaan · IEM Kolkata",
     "dpdpTitle": "Digital Personal Data Protection (DPDP) Act Note:",
-    "dpdpBody": "Your speech recordings, photos, and personal information are encrypted on-device, handled in accordance with Indian DPDP standards, and used strictly to generate your official government SDRF relief dossier.",
-    "compliance": "Free public relief service for every flood-affected family. Compliant with MHA 2022–26 SDRF / NDRF norms.",
+    "dpdpBody": "Your recordings, photos and details are sent over a secure connection and used only for your relief claim. Documents are stored encrypted and deleted when the claim is closed. Built to follow India's DPDP Act.",
+    "compliance": "Free public relief service for flood-affected families. Relief amounts are calculated using the MHA 2022–26 SDRF / NDRF norms.",
     "postScheme": "For offices, insurers and NGOs: post a relief scheme"
   },
   "waveform": {
@@ -423,12 +425,12 @@
     "noClaimsOnDevice": "No filed claims found on this phone",
     "noClaimsHelp": "Start a relief claim first (even offline). Once completed, you can generate a sealed relay QR code here.",
     "selectClaimToHand": "Select Claim to Seal & Hand Over:",
-    "cryptographicallySealed": "AES-256 Sealed & Signed for SDMA Server",
+    "cryptographicallySealed": "Sealed and signed: only the relief server can open it",
     "qrInstructions": "Ask your neighbour or relief worker to open Aapke Liye and scan this code under \"Carry a Claim\". Your identity remains encrypted until it reaches the government office.",
     "copyEnvelopeText": "Copy Sealed Text",
     "carryTitle": "Relay Neighbour Claims",
     "carrySubtitle": "If you are travelling toward a road, relief camp, or mobile tower, scan your neighbours’ QR codes. This phone will hold them securely and upload them the moment mobile signal returns.",
-    "pasteScanLabel": "Scan result or paste sealed claim JSON:",
+    "pasteScanLabel": "Scanned code (or paste the sealed text a neighbour sent you):",
     "addCarriedClaim": "Store Claim on This Phone",
     "claimsWaitingForSignal": "Claims Held on This Phone ({{count}})",
     "syncCarriedNow": "Sync Carried Claims",
@@ -529,7 +531,8 @@
     "report_send": "Send",
     "report_sent": "Thank you. A person will check this before anyone is told about it.",
     "report_error": "Could not send. Please try again.",
-    "cancel": "Close"
+    "cancel": "Close",
+    "badge_community": "Reported by villagers, confirmed by the relief office"
   },
   "docs": {
     "aadhaar": "Aadhaar card",
@@ -582,7 +585,11 @@
       "officerAsks": "The relief office needs:",
       "allow": "Allow on DigiLocker",
       "deleted": "Copy deleted (claim closed)",
-      "open": "Open"
+      "open": "Open",
+      "notInDl": "This is not in your DigiLocker. Send a clear photo of the paper instead.",
+      "sendPhoto": "Send a photo of it",
+      "sending": "Sending…",
+      "yourPhoto": "your photo"
     },
     "officer": {
       "title": "Official documents (DigiLocker)",
@@ -602,7 +609,8 @@
       "ask": "Ask for a document:",
       "reason": "Reason (shown to the family)",
       "send": "Request",
-      "retry": "Check DigiLocker again"
+      "retry": "Check DigiLocker again",
+      "uploaded": "Photo sent by the family: not from the issuing office, check the original"
     }
   },
   "camera": {
@@ -656,7 +664,7 @@
     "checksDone": "{{n}} automatic checks done",
     "advice": "The score is advice: you decide.",
     "recheck": "Check again",
-    "rechecking": "Checking again: satellite, documents and photos. Reopen the claim in a minute.",
+    "rechecking": "Checking again: satellite, documents, photos and confirmations…",
     "reasons": "Why this score",
     "notChecked": "{{n}} checks not available for this claim",
     "satellite": "Satellite before / after at the photo spot",
@@ -693,7 +701,9 @@
     "history": "Claim history (tamper-proof log)",
     "showHistory": "Show who did what, and when",
     "chainOk": "Log intact: {{n}} recent entries checked, none changed or removed",
-    "chainBroken": "WARNING: the log was changed ({{n}} problems)"
+    "chainBroken": "WARNING: the log was changed ({{n}} problems)",
+    "recheckDone": "Done: score is now {{score}} / 100.",
+    "recheckSlow": "Still checking (satellite images can take longer). Open the claim again in a few minutes."
   },
   "evidence": {
     "before": "BEFORE",

@@ -66,7 +66,7 @@ export const OfficerDocuments: React.FC<Props> = ({ claim }) => {
     }
   };
 
-  const fromDl = docs.filter((d) => d.source === 'digilocker');
+  const fromDl = docs.filter((d) => d.source === 'digilocker' || d.source === 'upload');
   const statusLabel: Record<string, string> = {
     fetched: t('digilocker.officer.fetched', 'Fetched from DigiLocker'),
     partial: t('digilocker.officer.partial', 'Partly fetched'),
@@ -97,6 +97,11 @@ export const OfficerDocuments: React.FC<Props> = ({ claim }) => {
             <FileText size={18} />
             <span style={{ flex: 1 }}>
               <b>{label(d.doc_type)}</b> {d.issuer ? <small style={{ color: 'var(--muted)' }}>· {d.issuer}</small> : null}
+              {d.source === 'upload' && (
+                <small style={{ marginLeft: 6, background: '#FFF4E0', color: '#8A5A00', padding: '1px 8px', borderRadius: 999, fontWeight: 700 }}>
+                  {t('digilocker.officer.uploaded', 'Photo sent by the family: not from the issuing office, check the original')}
+                </small>
+              )}
             </span>
             {d.purged_at ? (
               <small>{t('digilocker.claim.deleted', 'Copy deleted (claim closed)')}</small>

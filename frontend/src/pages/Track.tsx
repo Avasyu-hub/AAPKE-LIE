@@ -135,7 +135,7 @@ export const Track: React.FC = () => {
         <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: 'clamp(1.05rem, 1.2vw, 1.15rem)', fontWeight: 600 }}>
           {t(
             'track.subtitle',
-            'Check real-time verification progress by District Authorities, Field Inspectors, and Direct Bank Transfer (DBT).'
+            'See where your claim is with the relief office, step by step.'
           )}
         </p>
       </div>

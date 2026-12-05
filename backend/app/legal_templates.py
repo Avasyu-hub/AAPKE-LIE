@@ -24,6 +24,23 @@ TITLES = {
     "rti_application": "Application under Section 6(1) of the Right to Information Act, 2005",
 }
 
+# What to write in a blank the app could not fill (shown in the letter, so in plain words)
+BLANK_LABELS = {
+    "name": "your full name", "phone": "your mobile number", "address": "your full address",
+    "village": "village", "district": "district", "state": "state", "incident_date": "date of the disaster",
+    "incident_narrative": "describe in your own words what happened and what was lost",
+    "aadhaar_last4": "last 4 digits of Aadhaar", "bank_last4": "last 4 digits of bank account",
+    "bank_account": "bank account number and IFSC", "ration_card_no": "ration card number",
+    "ration_card_category": "ration card type (AAY / PHH / other)", "fps_name": "name of your ration shop",
+    "survey_no": "plot / dag / khatian number", "land_area": "land area", "season": "crop season",
+    "policy_no": "insurance policy number", "insurer_name": "insurance company name",
+    "vehicle_reg_no": "vehicle number", "vehicle_location": "where the vehicle was",
+    "office_name": "name of the office", "office_address": "address of the office",
+    "family_members": "names and ages of family members", "total_loss": "estimated loss in rupees",
+    "followup_date": "date of your earlier letter", "rti_fee_details": "how you paid the Rs 10 RTI fee",
+    "claim_id": "claim number",
+}
+
 PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 
 
@@ -42,7 +59,23 @@ def draft_legal_document(doc_type: str, claim: Dict[str, Any], extra: Optional[D
     losses = fields.get("losses", [])
     losses_text = "\n".join([f"  - {l.get('category')}: {l.get('item', '').replace('_', ' ')} (Qty: {l.get('quantity', 1)})" for l in losses]) or "Property loss"
 
+    place = ", ".join(str(x) for x in (fields.get("village"), fields.get("district"), fields.get("state")) if x)
+    disaster_word = (fields.get("disaster_type") or claim.get("disaster_type") or "disaster")
+    told = (fields.get("incident_description") or "").strip()
+    if told:
+        narrative = told
+    elif fields.get("date_of_incident") or place:
+        narrative = (f"On {fields.get('date_of_incident') or 'the date of the calamity'}, a {disaster_word} struck "
+                     f"{place or 'our area'}. Our household suffered the following losses:\n{losses_text}")
+    else:
+        narrative = ""
+    members = fields.get("family_size") or fields.get("household_size")
+
     replacements = {
+        "address": place,
+        "incident_narrative": narrative,
+        "application_date": date.today().strftime("%d-%m-%Y"),
+        "family_members": str(members) if members else "",
         "name": fields.get("name") or "[TO FILL: Name]",
         "phone": fields.get("phone") or "[TO FILL: Phone]",
         "village": fields.get("village") or "[TO FILL: Village]",
@@ -56,19 +89,21 @@ def draft_legal_document(doc_type: str, claim: Dict[str, Any], extra: Optional[D
         "documents_lost": ", ".join(fields.get("documents_lost", [])) or "Identity and land records",
         "claim_id": claim.get("id") or "[TO FILL: Claim ID]",
         "days_pending": str(extra_data.get("days_pending", 30)),
-        "bank_account": "[Registered bank account with Aadhaar link]",
-        "ration_card_no": "[PDS NFSA Beneficiary]",
     }
     replacements.update(extra_data)
 
+    missing: list = []
+
     def _replace(match):
         key = match.group(1)
-        return str(replacements.get(key, f"[TO FILL: {key}]"))
+        val = replacements.get(key)
+        if val and not str(val).startswith("[TO FILL"):
+            return str(val)
+        # Not known: leave a clear blank the family can fill by hand, in plain words (not a code name)
+        missing.append(key)
+        return f"________________ ({BLANK_LABELS.get(key, key.replace('_', ' '))})"
 
     rendered = PLACEHOLDER.sub(_replace, template_text)
-
-    # Detect remaining placeholders
-    missing = [m.group(1) for m in PLACEHOLDER.finditer(rendered)]
 
     return {
         "doc_type": doc_type,

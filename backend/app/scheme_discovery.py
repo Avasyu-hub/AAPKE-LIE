@@ -811,7 +811,8 @@ def _code() -> str:
 def to_live(scheme: Dict[str, Any], origin: str, trust: str, sources: List[Dict[str, Any]], reviewer: str,
             code: Optional[str] = None, provider_id: Optional[str] = None) -> Dict[str, Any]:
     now = _now()
-    badge = "provider" if origin == "provider" else "official" if trust == "official" else "checked"
+    badge = ("provider" if origin == "provider" else "official" if trust == "official"
+             else "community" if origin == "community" else "checked")
     live = {
         "code": code or _code(), "origin": origin, "badge": badge, "status": "active",
         **{k: scheme.get(k) for k in ("name", "run_by", "provider", "disaster_types", "loss_categories", "loss_items",
@@ -830,6 +831,10 @@ def approve(cid: str, reviewer: str, edits: Optional[Dict[str, Any]] = None) -> 
     if not cand or cand.get("status") != "pending":
         raise KeyError("not pending")
     scheme = clean_scheme({**cand["scheme"], **(edits or {})}) if edits else cand["scheme"]
+    if cand.get("origin") in ("community", "discovered") and not (scheme.get("states") or scheme.get("districts")) \
+            and (scheme.get("provider") not in ("govt_central",)):
+        # a village report with no area would be shown to every family in India
+        raise ValueError("Set the state or district first (Edit then approve): local relief must not be shown all over India.")
     if cand.get("kind") == "update" and cand.get("live_code"):
         live = db.get_doc(LIVE, cand["live_code"]) or {}
         merged = {**live, **{k: v for k, v in scheme.items() if v not in (None, "", [], {})}}

@@ -76,7 +76,9 @@ const Confirm: React.FC = () => {
             <div>{[info.village, info.district].filter(Boolean).join(', ')}</div>
             <div>
               {t('confirm.disaster', { type: info.disaster_type || '—', defaultValue: `Disaster: ${info.disaster_type || '—'}` })}
-              {info.submitted_at ? ` · ${new Date(info.submitted_at).toLocaleDateString('en-IN')}` : ''}
+              {(info as any).date_of_incident
+                ? ` · ${new Date((info as any).date_of_incident).toLocaleDateString('en-IN')}`
+                : info.submitted_at ? ` · ${new Date(info.submitted_at).toLocaleDateString('en-IN')}` : ''}
             </div>
           </div>
           <p style={{ fontWeight: 600, color: 'var(--text-muted)', marginTop: 12 }}>

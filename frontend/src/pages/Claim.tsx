@@ -42,6 +42,7 @@ import {
   getHousehold,
   linkHouseholdToClaim,
   skipQuestion,
+  getDigiLockerStatus,
 } from '../api/client';
 import { ClaimOut, Household } from '../types/api';
 import { getLocalizedSampleClaim } from '../mocks/sampleData';
@@ -95,6 +96,7 @@ export const Claim: React.FC = () => {
 
   // Household pre-registration state
   const [savedHousehold, setSavedHousehold] = useState<Household | null>(null);
+  const [dlLinked, setDlLinked] = useState(0); // documents the family allowed from DigiLocker
   const [useHousehold, setUseHousehold] = useState<boolean>(true);
 
   useEffect(() => {
@@ -103,7 +105,13 @@ export const Claim: React.FC = () => {
         const hhId = getSavedHouseholdId();
         if (hhId) {
           const hh = await getHousehold(hhId);
-          if (hh) setSavedHousehold(hh);
+          if (hh) {
+            setSavedHousehold(hh);
+            try {
+              const dl = await getDigiLockerStatus(hh.id);
+              setDlLinked(!!dl?.linked && !dl?.expired ? (dl.consented_docs || []).length : 0);
+            } catch { /* DigiLocker status is extra information only */ }
+          }
         }
       } catch (e) {
         console.warn('Could not load saved household in claim:', e);
@@ -460,7 +468,10 @@ export const Claim: React.FC = () => {
     }
   };
 
+  const submittingRef = useRef(false);
   const handleFinalSubmit = async () => {
+    if (submittingRef.current) return; // repeated taps while it is sending
+    submittingRef.current = true;
     setLoading(true);
     try {
       setErrorMsg(null);
@@ -470,6 +481,7 @@ export const Claim: React.FC = () => {
     } catch (e) {
       fail(e, () => setStep(6));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -969,7 +981,7 @@ export const Claim: React.FC = () => {
                 </label>
               </div>
               <p style={{ margin: '6px 0 0 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
-                {savedHousehold.head_name} · {savedHousehold.village}, {savedHousehold.district} ({t('claim.papersInVault', { count: savedHousehold.documents?.length || 0, defaultValue: '{{count}} papers in vault' })})
+                {savedHousehold.head_name} · {savedHousehold.village}, {savedHousehold.district} ({t('claim.papersInVault', { count: savedHousehold.documents?.length || 0, defaultValue: '{{count}} papers in vault' })}{dlLinked > 0 ? ` · ${t('claim.dlLinked', { count: dlLinked, defaultValue: 'DigiLocker connected: {{count}} documents' })}` : ''})
               </p>
             </div>
           )}
@@ -1889,7 +1901,7 @@ export const Claim: React.FC = () => {
               <ChevronLeft size={18} />
               <span>{t('claim.back', 'Back')}</span>
             </button>
-            <button onClick={handleFinalSubmit} className="btn-pill btn-orange-pill" style={{ minHeight: '48px', padding: '12px 24px', fontSize: '1.05rem', fontWeight: 800 }}>
+            <button onClick={handleFinalSubmit} disabled={loading} className="btn-pill btn-orange-pill" style={{ minHeight: '48px', padding: '12px 24px', fontSize: '1.05rem', fontWeight: 800 }}>
               <span>{t('claim.submitClaim', 'Submit Official Claim Package')}</span>
               <ChevronRight size={18} />
             </button>
@@ -2015,10 +2027,9 @@ export const Claim: React.FC = () => {
               {t('claim.alsoPreparedTitle', 'Also Prepared For You (One-Click Application Drafts)')}
             </h3>
             <p style={{ fontSize: '1rem', color: 'var(--text-muted)', marginBottom: '20px', fontWeight: 600 }}>
-              {t(
-                'claim.alsoPreparedSubtitle',
-                'Since flood waters swept away your papers, we generated ready-to-sign formal draft letters for state agencies:'
-              )}
+              {(claim.fields?.documents_lost || []).length > 0
+                ? t('claim.alsoPreparedSubtitle', 'Since flood waters swept away your papers, we generated ready-to-sign formal draft letters for state agencies:')
+                : t('claim.alsoPreparedSubtitleNoLoss', 'If any of your papers were lost or damaged, these ready-to-sign letters help you get copies from the right office:')}
             </p>
 
             <div

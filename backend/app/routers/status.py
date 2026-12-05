@@ -65,6 +65,10 @@ async def update_status(
         raise HTTPException(404, "Claim not found")
 
     old_status = claim.get("status", "Draft")
+    if old_status == body.status and not (body.note or "").strip():
+        # same status again (e.g. a double click): nothing changes, nothing is logged twice
+        return {"claim_id": claim_id, "status": old_status, "updated_at": claim.get("updated_at"),
+                "timeline": claim.get("history", []), "unchanged": True}
     now_iso = datetime.now(timezone.utc).isoformat()
     claim["status"] = body.status
     claim["updated_at"] = now_iso

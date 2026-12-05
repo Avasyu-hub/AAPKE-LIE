@@ -147,7 +147,7 @@ async def upload_audio(
     })
 
     db.save_claim(claim_id, claim)
-    db.log_audit(claim_id, "audio_processed", bytes=len(audio_bytes))
+    db.log_audit(claim_id, "audio_processed", actor="claimant", bytes=len(audio_bytes))
     return claim
 
 
@@ -181,7 +181,7 @@ async def send_text(
     _recalculate_claim(claim)
     interview.advance(claim, "answer")
     db.save_claim(claim_id, claim)
-    db.log_audit(claim_id, "text_processed", chars=len(body.text))
+    db.log_audit(claim_id, "text_processed", actor="claimant", chars=len(body.text))
     return claim
 
 
@@ -219,7 +219,7 @@ async def upload_photo(
     try:
         capture = capture_proof.check(photo_bytes, capture_proof_json, capture_sig, claim)
     except capture_proof.ProofError as e:
-        db.log_audit(claim_id, "photo_rejected", reason=str(e))
+        db.log_audit(claim_id, "photo_rejected", actor="claimant", reason=str(e))
         raise HTTPException(422, str(e))
 
     # Check cross-claim duplicate
@@ -256,7 +256,7 @@ async def upload_photo(
     db.save_claim(claim_id, claim)
     db.index_photo(digest, claim_id)
     db.log_audit(
-        claim_id, "photo_uploaded", photo_id=photo_record["id"], damage=verification.get("damage_level"),
+        claim_id, "photo_uploaded", actor="claimant", photo_id=photo_record["id"], damage=verification.get("damage_level"),
         time_source=capture["time_source"], flags=capture["flags"],
     )
     return claim
@@ -309,7 +309,7 @@ async def link_household(
 
     _recalculate_claim(claim)
     db.save_claim(claim_id, claim)
-    db.log_audit(claim_id, "household_linked", household_id=body.household_id)
+    db.log_audit(claim_id, "household_linked", actor="claimant", household_id=body.household_id)
     return claim
 
 
@@ -334,7 +334,7 @@ async def update_fields(
     if claim.get("interview"):
         interview.advance(claim, "edit")
     db.save_claim(claim_id, claim)
-    db.log_audit(claim_id, "fields_updated", fields=list(updates.keys()))
+    db.log_audit(claim_id, "fields_updated", actor="claimant", fields=list(updates.keys()))
     return claim
 
 
@@ -347,7 +347,7 @@ async def skip_question(claim_id: str, x_claim_token: Optional[str] = Header(Non
     skipped = (claim.get("interview") or {}).get("current")
     interview.advance(claim, "skip")
     db.save_claim(claim_id, claim)
-    db.log_audit(claim_id, "question_skipped", topic=skipped)
+    db.log_audit(claim_id, "question_skipped", actor="claimant", topic=skipped)
     return claim
 
 
@@ -368,6 +368,15 @@ async def submit_claim(
     request: Request,
     x_claim_token: Optional[str] = Header(None),
 ):
+    lock = _submit_locks.setdefault(claim_id, asyncio.Lock())
+    async with lock:  # two taps at once: the second waits, then sees the claim is already submitted
+        return await _submit(claim_id, request, x_claim_token)
+
+
+_submit_locks: Dict[str, asyncio.Lock] = {}
+
+
+async def _submit(claim_id: str, request: Request, x_claim_token: Optional[str]):
     claim = _get_claim_with_auth(claim_id, x_claim_token)
     if claim.get("status") != "Draft":
         return claim
@@ -400,7 +409,7 @@ async def submit_claim(
         log.error("PDF generation failed: %s", e)
 
     db.save_claim(claim_id, claim)
-    db.log_audit(claim_id, "claim_submitted", relief_total=claim.get("relief", {}).get("total", 0))
+    db.log_audit(claim_id, "claim_submitted", actor="claimant", relief_total=claim.get("relief", {}).get("total", 0))
     trust.run_in_background(claim_id)  # satellite before/after, AI document reading, before photo
     return claim
 
@@ -448,6 +457,50 @@ async def approve_document_request(
                                 return_to=f"/track?claim={claim_id}", claim_id=claim_id)
     db.save_household(claim["household_id"], household)
     return {"status": "consent_needed", "authorize_url": url}
+
+
+UPLOAD_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"}
+MAX_DOC_BYTES = 10 * 1024 * 1024
+
+
+@router.post("/{claim_id}/document-requests/{request_id}/upload")
+async def upload_requested_document(
+    claim_id: str,
+    request_id: str,
+    file: UploadFile = File(...),
+    x_claim_token: Optional[str] = Header(None),
+):
+    """The family sends a photo or PDF of a document the officer asked for, when it is not in DigiLocker
+    (bank passbooks and many insurance papers never are). Stored encrypted, like DigiLocker copies, and
+    marked 'uploaded by the family' so the officer knows it is not straight from the issuing office."""
+    claim = _get_claim_with_auth(claim_id, x_claim_token)
+    req = next((r for r in claim.get("document_requests", []) if r.get("id") == request_id), None)
+    if not req:
+        raise HTTPException(404, "Request not found")
+    ctype = (file.content_type or "").split(";")[0].lower()
+    if ctype not in UPLOAD_TYPES:
+        raise HTTPException(415, "Send a photo (JPG/PNG) or a PDF of the document")
+    data = await file.read(MAX_DOC_BYTES + 1)
+    if len(data) > MAX_DOC_BYTES:
+        raise HTTPException(413, "File too large (10 MB limit). Take the photo again a little further away.")
+    if not data:
+        raise HTTPException(422, "Empty file")
+    import secrets as _secrets
+    doc_id = f"up-{_secrets.token_hex(6)}"
+    url, path = await image_storage.storage_service.save_image(
+        doc_fetch.encrypt_file(data, claim_id, doc_id), f"{doc_id}.bin", "application/octet-stream", folder="digilocker"
+    )
+    claim.setdefault("documents", []).append({
+        "id": doc_id, "encrypted": True, "size": len(data), "doc_type": req["doc_type"],
+        "filename": (file.filename or req["doc_type"])[:120], "content_type": ctype,
+        "source": "upload", "issuer": None, "url": url, "path": path,
+        "received_at": datetime.now(timezone.utc).isoformat(), "for_request": request_id,
+    })
+    doc_fetch.fulfil_requests(claim)
+    db.save_claim(claim_id, claim)
+    db.log_audit(claim_id, "document_uploaded", actor="claimant", doc_type=req["doc_type"], request_id=request_id)
+    trust.run_in_background(claim_id)  # read the new document, update the score
+    return {"status": "received", "claim": claim}
 
 
 @router.get("/{claim_id}/documents/{doc_id}/file")

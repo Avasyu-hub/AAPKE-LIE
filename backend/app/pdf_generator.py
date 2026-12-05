@@ -121,7 +121,13 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
     story.append(Spacer(1, 10))
 
     # 3. Claimant Details
-    story.append(Paragraph("1. APPLICANT IDENTIFICATION & INCIDENT LOCATION", heading_style))
+    _sec = [0]
+
+    def _n() -> str:  # section numbers follow what is actually in the PDF
+        _sec[0] += 1
+        return f"{_sec[0]}. "
+
+    story.append(Paragraph(_n() + "APPLICANT IDENTIFICATION & INCIDENT LOCATION", heading_style))
     applicant_data = [
         [Paragraph("Applicant Name", cell_bold), Paragraph(str(fields.get("name") or "—"), cell_style),
          Paragraph("Mobile Contact", cell_bold), Paragraph(str(fields.get("phone") or "—"), cell_style)],
@@ -130,7 +136,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
         [Paragraph("State", cell_bold), Paragraph(str(fields.get("state") or "—"), cell_style),
          Paragraph("Disaster Type", cell_bold), Paragraph(str(fields.get("disaster_type") or claim.get("disaster_type") or "—").capitalize(), cell_style)],
         [Paragraph("Date of Calamity", cell_bold), Paragraph(str(fields.get("date_of_incident") or "—"), cell_style),
-         Paragraph("Bank A/c Available", cell_bold), Paragraph("Yes (Aadhaar Seeded)" if fields.get("bank_account_available") else "To be opened via PMJDY", cell_style)],
+         Paragraph("Bank A/c Available", cell_bold), Paragraph("Yes" if fields.get("bank_account_available") else ("No (can be opened under PMJDY)" if fields.get("bank_account_available") is False else "Not stated"), cell_style)],
     ]
     app_table = Table(applicant_data, colWidths=[120, 150, 120, 150])
     app_table.setStyle(TableStyle([
@@ -143,7 +149,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
     story.append(Spacer(1, 10))
 
     # 4. Schedule of Damages & SDRF Entitlement
-    story.append(Paragraph("2. DAMAGE ASSESSMENT & SDRF NORMATIVE RELIEF ESTIMATE", heading_style))
+    story.append(Paragraph(_n() + "DAMAGE ASSESSMENT & SDRF NORMATIVE RELIEF ESTIMATE", heading_style))
     lines = relief.get("lines", [])
     damage_rows = [
         [
@@ -189,7 +195,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
     # 5. Lost Documents and Section 12 Statutory Substitution
     lost_docs = fields.get("documents_lost", [])
     if lost_docs:
-        story.append(Paragraph("3. STATUTORY PROOF SUBSTITUTION (SECTION 12 DM ACT 2005)", heading_style))
+        story.append(Paragraph(_n() + "STATUTORY PROOF SUBSTITUTION (SECTION 12 DM ACT 2005)", heading_style))
         doc_note = f"The claimant has reported loss/destruction of: <b>{', '.join(lost_docs)}</b>. Under Section 12 norms, the following substitute proofs are admissible in lieu of destroyed physical papers:"
         story.append(Paragraph(doc_note, cell_style))
         for p in claim.get("proof_suggestions", []):
@@ -201,7 +207,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
     # Other schemes the family may apply for (separate applications)
     other_schemes = (claim.get("relief") or {}).get("may_also_qualify") or []
     if other_schemes:
-        story.append(Paragraph("OTHER SCHEMES THE FAMILY MAY APPLY FOR (SEPARATE APPLICATIONS)", heading_style))
+        story.append(Paragraph(_n() + "OTHER SCHEMES THE FAMILY MAY APPLY FOR (SEPARATE APPLICATIONS)", heading_style))
         for s in other_schemes:
             amt = s.get("estimated_amount")
             amt_txt = f" - about Rs. {int(amt):,}" if amt else ""
@@ -219,7 +225,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
     # checks, its fingerprint and a QR code that opens the full-size original.
     photos = claim.get("photos", [])
     if photos:
-        story.append(Paragraph("4. FIELD SURVEY PHOTOGRAPHIC EVIDENCE (GEO-TAGGED)", heading_style))
+        story.append(Paragraph(_n() + "FIELD SURVEY PHOTOGRAPHIC EVIDENCE (GEO-TAGGED)", heading_style))
         story.append(Paragraph(
             f"{len(photos)} photo(s), taken in the Aapke Liye camera. Scan a QR code to open the full-size original; "
             "its SHA-256 fingerprint must match the one printed here.", cell_style))
@@ -231,7 +237,7 @@ def generate_claim_pdf(claim: Dict[str, Any], photo_files: Optional[List[bytes]]
         story.append(Spacer(1, 4))
 
     # 7. Declaration & Signatures
-    story.append(Paragraph("5. STATUTORY DECLARATION & VERIFICATION STAMP", heading_style))
+    story.append(Paragraph(_n() + "STATUTORY DECLARATION & VERIFICATION STAMP", heading_style))
     decl_text = """I hereby solemnly state and affirm that the particulars furnished above regarding the loss and damage sustained by my household during the natural calamity are true, accurate and complete to the best of my knowledge and belief. I have not submitted any duplicate claim for this damage."""
     story.append(Paragraph(decl_text, cell_style))
     story.append(Spacer(1, 15))

@@ -2,12 +2,13 @@
 // the officer asked for, with a button to allow it on DigiLocker.
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileText, ShieldCheck, AlertCircle } from 'lucide-react';
+import { FileText, ShieldCheck, AlertCircle, Camera } from 'lucide-react';
 import {
   approveDocumentRequest,
   claimsOnThisDevice,
   getClaimDocuments,
   openClaimDocument,
+  uploadRequestedDocument,
   type ClaimDocumentsView,
 } from '../api/client';
 
@@ -33,7 +34,8 @@ export const ClaimDocuments: React.FC<{ claimId: string }> = ({ claimId }) => {
 
   if (!mine || !view) return null;
   const dl = view.digilocker;
-  const fromDl = view.documents.filter((d) => d.source === 'digilocker');
+  const fromDl = view.documents.filter((d) => d.source === 'digilocker' || d.source === 'upload');
+  const notInDl = new Set<string>((dl?.missing as string[]) || []);
   const waiting = view.document_requests.filter((r) => r.status !== 'received');
   const docLabel = (dt: string, fallback?: string) => t(`digilocker.doc.${dt}`, fallback || dt.replace(/_/g, ' '));
 
@@ -44,6 +46,20 @@ export const ClaimDocuments: React.FC<{ claimId: string }> = ({ claimId }) => {
     pending_link: t('digilocker.claim.pendingLink', 'Documents pending: connect DigiLocker on the Prepare page so the office can fetch them.'),
     expired: t('digilocker.claim.expired', 'Your DigiLocker permission ended. Connect again on the Prepare page.'),
     unreachable: t('digilocker.claim.unreachable', 'DigiLocker could not be reached. The office will try again.'),
+  };
+
+  const upload = async (reqId: string, file: File | undefined) => {
+    if (!file) return;
+    setBusy(reqId);
+    setError(null);
+    try {
+      await uploadRequestedDocument(claimId, reqId, file);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || String(e));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const allow = async (reqId: string) => {
@@ -81,14 +97,29 @@ export const ClaimDocuments: React.FC<{ claimId: string }> = ({ claimId }) => {
                 {docLabel(r.doc_type, r.label)}
                 {r.note ? ` — ${r.note}` : ''}
               </span>
-              <button
-                type="button"
-                onClick={() => allow(r.id)}
-                disabled={busy === r.id}
-                style={{ minHeight: '40px', padding: '6px 14px', borderRadius: '8px', border: 'none', background: '#0B4EA2', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+              {notInDl.has(r.doc_type) && (
+                <small style={{ width: '100%', color: '#8A5A00', fontWeight: 700 }}>
+                  {t('digilocker.claim.notInDl', 'This is not in your DigiLocker. Send a clear photo of the paper instead.')}
+                </small>
+              )}
+              {!notInDl.has(r.doc_type) && (
+                <button
+                  type="button"
+                  onClick={() => allow(r.id)}
+                  disabled={busy === r.id}
+                  style={{ minHeight: '40px', padding: '6px 14px', borderRadius: '8px', border: 'none', background: '#0B4EA2', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {t('digilocker.claim.allow', 'Allow on DigiLocker')}
+                </button>
+              )}
+              <label
+                style={{ minHeight: '40px', padding: '6px 14px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, cursor: busy === r.id ? 'wait' : 'pointer',
+                  ...(notInDl.has(r.doc_type) ? { background: '#0B4EA2', color: '#fff', border: 'none' } : { border: '1px solid var(--border)', background: 'transparent' }) }}
               >
-                {t('digilocker.claim.allow', 'Allow on DigiLocker')}
-              </button>
+                <Camera size={16} /> {busy === r.id ? t('digilocker.claim.sending', 'Sending…') : t('digilocker.claim.sendPhoto', 'Send a photo of it')}
+                <input type="file" accept="image/*,application/pdf" capture="environment" hidden disabled={busy === r.id}
+                  onChange={(e) => { void upload(r.id, e.target.files?.[0]); e.currentTarget.value = ''; }} />
+              </label>
             </div>
           ))}
         </div>
@@ -101,6 +132,7 @@ export const ClaimDocuments: React.FC<{ claimId: string }> = ({ claimId }) => {
               <FileText size={18} />
               <span style={{ flex: 1 }}>
                 {docLabel(d.doc_type, d.filename)} {d.issuer ? <small style={{ color: 'var(--muted)' }}>({d.issuer})</small> : null}
+                {d.source === 'upload' ? <small style={{ color: 'var(--muted)' }}> · {t('digilocker.claim.yourPhoto', 'your photo')}</small> : null}
               </span>
               {d.purged_at ? (
                 <small style={{ color: 'var(--muted)' }}>{t('digilocker.claim.deleted', 'Copy deleted (claim closed)')}</small>

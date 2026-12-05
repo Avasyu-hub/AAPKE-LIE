@@ -254,7 +254,7 @@ export interface OtherScheme {
   provider?: 'govt_central' | 'govt_state' | 'govt_district' | 'insurer' | 'ngo' | 'csr';
   /** catalogue = hand-made list; official = found on a .gov.in/.nic.in site; provider = posted by
    *  the provider; checked = found elsewhere and checked by an officer */
-  badge?: 'catalogue' | 'official' | 'provider' | 'checked';
+  badge?: 'catalogue' | 'official' | 'provider' | 'checked' | 'community';
   /** district = the family's own district; state; national; nearby = another district of their state */
   area_match?: 'district' | 'state' | 'national' | 'nearby';
   amount_text?: string | null;

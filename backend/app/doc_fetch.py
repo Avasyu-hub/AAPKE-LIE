@@ -119,7 +119,7 @@ async def attach_from_digilocker(claim: Dict[str, Any], household: Optional[Dict
 
 def fulfil_requests(claim: Dict[str, Any]) -> None:
     """Marks officer requests done when the document is now on the claim."""
-    have = {d.get("doc_type") for d in claim.get("documents", []) if d.get("source") == "digilocker"}
+    have = {d.get("doc_type") for d in claim.get("documents", []) if d.get("source") in ("digilocker", "upload")}
     for r in claim.get("document_requests", []):
         if r.get("status") != "received" and r.get("doc_type") in have:
             r["status"] = "received"
@@ -130,7 +130,7 @@ async def purge_digilocker_copies(claim: Dict[str, Any]) -> int:
     """When a claim is closed, delete our copies of DigiLocker documents (the originals stay in DigiLocker)."""
     n = 0
     for d in claim.get("documents", []):
-        if d.get("source") != "digilocker" or d.get("purged_at"):
+        if d.get("source") not in ("digilocker", "upload") or d.get("purged_at"):
             continue
         try:
             await image_storage.storage_service.delete_file(d.get("path"), d.get("url"))

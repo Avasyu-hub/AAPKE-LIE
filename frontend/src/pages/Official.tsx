@@ -37,6 +37,7 @@ export const Official: React.FC = () => {
   const [selectedClaim, setSelectedClaim] = useState<StaffClaimOut | null>(null);
   const [filterVulnerableOnly, setFilterVulnerableOnly] = useState<boolean>(false);
   const [statusActionNote, setStatusActionNote] = useState<string>('');
+  const [statusBusy, setStatusBusy] = useState(false);
   const [staffActionSuccess, setStaffActionSuccess] = useState<string | null>(null);
   const [staffError, setStaffError] = useState<string | null>(null);
   const [keyInput, setKeyInput] = useState<string>(getStaffKey());
@@ -76,19 +77,25 @@ export const Official: React.FC = () => {
   };
 
   const handleUpdateStatus = async (newStatus: string) => {
-    if (!selectedClaim) return;
+    if (!selectedClaim || statusBusy) return; // a double click must not record the change twice
     if (!DEMO_MODE) {
+      setStatusBusy(true);
       try {
         setStaffError(null);
         await updateStaffStatus(selectedClaim.id, newStatus, statusActionNote);
         const fresh = await getStaffClaim(selectedClaim.id);
         setSelectedClaim(fresh);
         setClaimsList((list) => list.map((c) => (c.id === fresh.id ? fresh : c)));
-        setStaffActionSuccess(`Status updated to "${newStatus}" for Claim ${fresh.id}. Audit logged.`);
+        setStaffActionSuccess(t('official.auditSuccess', {
+          status: newStatus, id: fresh.id,
+          defaultValue: `Status updated to "${newStatus}" for Claim ${fresh.id}. Audit logged.`,
+        }));
         setStatusActionNote('');
         setTimeout(() => setStaffActionSuccess(null), 4000);
       } catch (e) {
         setStaffError(errorText(e));
+      } finally {
+        setStatusBusy(false);
       }
       return;
     }
@@ -700,6 +707,7 @@ export const Official: React.FC = () => {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                 <button
                   onClick={() => handleUpdateStatus('Verified')}
+                  disabled={statusBusy || selectedClaim.status === 'Verified'}
                   className="btn-pill btn-blue-pill"
                   style={{ minHeight: '48px', padding: '10px 22px', fontSize: '0.98rem', fontWeight: 800 }}
                 >
@@ -708,6 +716,7 @@ export const Official: React.FC = () => {
 
                 <button
                   onClick={() => handleUpdateStatus('Approved')}
+                  disabled={statusBusy || selectedClaim.status === 'Approved'}
                   className="btn-pill btn-green-pill"
                   style={{ minHeight: '48px', padding: '10px 22px', fontSize: '0.98rem', fontWeight: 800 }}
                 >
@@ -716,6 +725,7 @@ export const Official: React.FC = () => {
 
                 <button
                   onClick={() => handleUpdateStatus('Paid')}
+                  disabled={statusBusy || selectedClaim.status === 'Paid'}
                   className="btn-pill btn-orange-pill"
                   style={{ minHeight: '48px', padding: '10px 22px', fontSize: '0.98rem', fontWeight: 800 }}
                 >
@@ -724,6 +734,7 @@ export const Official: React.FC = () => {
 
                 <button
                   onClick={() => handleUpdateStatus('Rejected')}
+                  disabled={statusBusy || selectedClaim.status === 'Rejected'}
                   className="btn-pill btn-outline-pill"
                   style={{ minHeight: '48px', padding: '10px 22px', fontSize: '0.98rem', fontWeight: 800 }}
                 >

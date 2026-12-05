@@ -65,7 +65,7 @@ export const Footer: React.FC = () => {
             <strong>{t('footer.dpdpTitle', 'Digital Personal Data Protection (DPDP) Act Note:')}</strong>{' '}
             {t(
               'footer.dpdpBody',
-              'Your speech recordings, photos, and personal information are encrypted on-device, handled in accordance with Indian DPDP standards, and used strictly to generate your official government SDRF relief dossier.'
+              'Your recordings, photos and details are sent over a secure connection and used only for your relief claim. Documents are stored encrypted and deleted when the claim is closed. Built to follow India\'s DPDP Act.'
             )}
           </span>
         </div>
@@ -73,7 +73,7 @@ export const Footer: React.FC = () => {
         <div style={{ fontSize: '0.92rem', color: 'rgba(255, 255, 255, 0.82)', marginTop: '8px', fontWeight: 600 }}>
           {t(
             'footer.compliance',
-            'Free public relief service for every flood-affected family. Compliant with MHA 2022–26 SDRF / NDRF norms.'
+            'Free public relief service for flood-affected families. Relief amounts are calculated using the MHA 2022–26 SDRF / NDRF norms.'
           )}
         </div>
       </div>

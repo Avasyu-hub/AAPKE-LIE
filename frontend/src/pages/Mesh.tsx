@@ -394,7 +394,7 @@ export const Mesh: React.FC = () => {
                   }}
                 >
                   <CheckCircle2 size={16} />
-                  <span>{t('mesh.cryptographicallySealed', 'AES-256 Sealed & Signed for SDMA Server')}</span>
+                  <span>{t('mesh.cryptographicallySealed', 'Sealed and signed: only the relief server can open it')}</span>
                 </div>
 
                 <p style={{ margin: '0 0 16px 0', fontSize: '0.9rem', color: 'var(--muted)', maxWidth: '480px', marginInline: 'auto' }}>
@@ -462,7 +462,7 @@ export const Mesh: React.FC = () => {
           {/* Import / Paste Input */}
           <form onSubmit={handleImportScannedText} style={{ marginBottom: '24px' }}>
             <label style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '6px' }}>
-              {t('mesh.pasteScanLabel', 'Scan result or paste sealed claim JSON:')}
+              {t('mesh.pasteScanLabel', 'Scanned code (or paste the sealed text a neighbour sent you):')}
             </label>
             <textarea
               rows={3}

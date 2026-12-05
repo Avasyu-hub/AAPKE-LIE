@@ -37,6 +37,7 @@ const BADGE_STYLE: Record<string, { bg: string; fg: string }> = {
   official: { bg: '#E3F2E8', fg: '#1E6B3A' },
   provider: { bg: '#E6EEFB', fg: '#0B4EA2' },
   checked: { bg: '#FFF4E0', fg: '#8A5A00' },
+  community: { bg: '#F3E8FB', fg: '#6B3FA0' },
 };
 
 const readOnce = new Set<string>(); // auto-read each set of schemes only once per app session
@@ -83,9 +84,11 @@ export const SchemeList: React.FC<Props> = ({ schemes, onDownloadForm, compact, 
       ? t('schemes.badge_official', 'Official source')
       : b === 'provider'
         ? t('schemes.badge_provider', 'Verified by provider')
-        : b === 'checked'
-          ? t('schemes.badge_checked', 'Checked by Aapke Liye')
-          : '';
+        : b === 'community'
+          ? t('schemes.badge_community', 'Reported by villagers, confirmed by the relief office')
+          : b === 'checked'
+            ? t('schemes.badge_checked', 'Checked by Aapke Liye')
+            : '';
 
   // What is read aloud for each scheme, in the family's language
   const sentences = useMemo(

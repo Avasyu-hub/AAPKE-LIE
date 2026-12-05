@@ -51,12 +51,13 @@ export const Prepare: React.FC = () => {
   const [msg, setMsg] = useState<string | null>(null);
 
   // Registration Form State
-  const [headName, setHeadName] = useState<string>('Sunita Mondal');
-  const [phone, setPhone] = useState<string>('9876543210');
-  const [village, setVillage] = useState<string>('Ghatal');
-  const [district, setDistrict] = useState<string>('Paschim Medinipur');
-  const [state, setState] = useState<string>('');
-  const [rationCardNo, setRationCardNo] = useState<string>('NFSA-WB-8839201');
+  // Sample values only in the demo build; a real family starts with an empty form (sample text shows as a hint)
+  const [headName, setHeadName] = useState<string>(DEMO_MODE ? 'Sunita Mondal' : '');
+  const [phone, setPhone] = useState<string>(DEMO_MODE ? '9876543210' : '');
+  const [village, setVillage] = useState<string>(DEMO_MODE ? 'Ghatal' : '');
+  const [district, setDistrict] = useState<string>(DEMO_MODE ? 'Paschim Medinipur' : '');
+  const [state, setState] = useState<string>(DEMO_MODE ? 'West Bengal' : '');
+  const [rationCardNo, setRationCardNo] = useState<string>(DEMO_MODE ? 'NFSA-WB-8839201' : '');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [baselineCameraOpen, setBaselineCameraOpen] = useState(false);
@@ -345,7 +346,7 @@ export const Prepare: React.FC = () => {
               </label>
               <input
                 type="text"
-                value={headName}
+                value={headName} placeholder={t('prepare.hint.headName', 'e.g. Sunita Mondal')}
                 onChange={(e) => setHeadName(e.target.value)}
                 required
                 className="input-field"
@@ -358,7 +359,7 @@ export const Prepare: React.FC = () => {
               </label>
               <input
                 type="tel"
-                value={phone}
+                value={phone} placeholder={t('prepare.hint.phone', '10-digit mobile number')}
                 onChange={(e) => setPhone(e.target.value)}
                 required
                 className="input-field"
@@ -371,7 +372,7 @@ export const Prepare: React.FC = () => {
               </label>
               <input
                 type="text"
-                value={village}
+                value={village} placeholder={t('prepare.hint.village', 'e.g. Ghatal')}
                 onChange={(e) => setVillage(e.target.value)}
                 required
                 className="input-field"
@@ -384,7 +385,7 @@ export const Prepare: React.FC = () => {
               </label>
               <input
                 type="text"
-                value={district}
+                value={district} placeholder={t('prepare.hint.district', 'e.g. Paschim Medinipur')}
                 onChange={(e) => setDistrict(e.target.value)}
                 required
                 className="input-field"
@@ -397,7 +398,7 @@ export const Prepare: React.FC = () => {
               </label>
               <input
                 type="text"
-                value={state}
+                value={state} placeholder={t('prepare.hint.state', 'e.g. West Bengal')}
                 onChange={(e) => setState(e.target.value)}
                 required
                 className="input-field"
@@ -410,7 +411,7 @@ export const Prepare: React.FC = () => {
               </label>
               <input
                 type="text"
-                value={rationCardNo}
+                value={rationCardNo} placeholder={t('prepare.hint.rationCardNo', 'as printed on the card (optional)')}
                 onChange={(e) => setRationCardNo(e.target.value)}
                 className="input-field"
                 style={{ width: '100%', padding: '10px 14px', borderRadius: '6px', border: '1px solid var(--border)' }}

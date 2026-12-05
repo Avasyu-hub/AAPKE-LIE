@@ -260,6 +260,8 @@ async def staff_approve(cid: str, body: Approve, x_staff_key: Optional[str] = He
         return {"status": "approved", "scheme": sd.approve(cid, who, body.edits)}
     except KeyError:
         raise HTTPException(409, "this item is not waiting for review")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
 
 
 class Reject(BaseModel):

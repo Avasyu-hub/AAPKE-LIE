@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, AlertTriangle, MinusCircle, CircleDashed, RefreshCw, MapPinned, Satellite, FileCheck2, Users, Copy, History, Lock } from 'lucide-react';
 import type { ClaimOut } from '../types/api';
-import { recordFieldVisit, recheckClaim, getClaimHistory, errorText, AuditEntry, AuditChainCheck } from '../api/client';
+import { recordFieldVisit, recheckClaim, getClaimHistory, getStaffClaim, errorText, AuditEntry, AuditChainCheck } from '../api/client';
 
 const BAND = {
   high: { bg: '#E8F5E9', fg: '#1E7B3C', ring: '#2E9E50' },
@@ -34,6 +34,7 @@ export const TrustPanel: React.FC<{ claim: ClaimOut; onChange: (c: ClaimOut) => 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [recheckMsg, setRecheckMsg] = useState<string | null>(null);
   const [history, setHistory] = useState<{ entries: AuditEntry[]; chain: AuditChainCheck } | null>(null);
   const tr = claim.trust;
   const wchecks = Object.fromEntries((claim.witness_checks?.items || []).map((w) => [w.index, w]));
@@ -63,13 +64,26 @@ export const TrustPanel: React.FC<{ claim: ClaimOut; onChange: (c: ClaimOut) => 
       setBusy(false);
     }
   };
+  /** Runs every check again on the server, then keeps looking (every 3 s, up to 90 s) and shows the new
+   *  score here as soon as it is ready, so the officer does not have to reopen the claim. */
   const recheck = async () => {
+    const before = claim.trust?.computed_at || '';
     setBusy(true);
+    setRecheckMsg(t('trust.rechecking', 'Checking again: satellite, documents, photos and confirmations…'));
     try {
       await recheckClaim(claim.id);
-      setMsg(t('trust.rechecking', 'Checking again: satellite, documents and photos. Reopen the claim in a minute.'));
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const fresh = await getStaffClaim(claim.id);
+        if ((fresh.trust?.computed_at || '') !== before) {
+          onChange(fresh);
+          setRecheckMsg(t('trust.recheckDone', { score: fresh.trust?.score ?? '–', defaultValue: 'Done: score is now {{score}} / 100.' }));
+          return;
+        }
+      }
+      setRecheckMsg(t('trust.recheckSlow', 'Still checking (satellite images can take longer). Open the claim again in a few minutes.'));
     } catch (e) {
-      setMsg(errorText(e));
+      setRecheckMsg(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -112,9 +126,12 @@ export const TrustPanel: React.FC<{ claim: ClaimOut; onChange: (c: ClaimOut) => 
             <div style={{ marginTop: 6, fontWeight: 800, color: '#A93226', fontSize: '0.9rem' }}>⚠ {tr.hard_warnings.join(' · ')}</div>
           )}
         </div>
-        <button className="btn-pill btn-outline-pill" onClick={recheck} disabled={busy} style={{ gap: 6, minHeight: 40 }}>
-          <RefreshCw size={16} /> {t('trust.recheck', 'Check again')}
-        </button>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+          <button className="btn-pill btn-outline-pill" onClick={recheck} disabled={busy} style={{ gap: 6, minHeight: 40 }}>
+            <RefreshCw size={16} className={busy ? 'spin' : undefined} /> {t('trust.recheck', 'Check again')}
+          </button>
+          {recheckMsg && <div role="status" style={{ ...small, maxWidth: 260, textAlign: 'right', fontWeight: 700 }}>{recheckMsg}</div>}
+        </div>
       </div>
 
       {/* reasons */}

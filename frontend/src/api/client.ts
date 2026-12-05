@@ -1197,6 +1197,13 @@ export async function disconnectDigiLocker(householdId: string): Promise<DigiLoc
   return st;
 }
 
+/** The family sends a photo/PDF of a document the officer asked for (when it is not in DigiLocker). */
+export async function uploadRequestedDocument(claimId: string, requestId: string, file: File): Promise<void> {
+  const fd = new FormData();
+  fd.append('file', file, file.name || 'document.jpg');
+  await request(`/claims/${claimId}/document-requests/${requestId}/upload`, { method: 'POST', body: fd, claimId });
+}
+
 /** Documents attached to my claim, DigiLocker status, and what the officer asked for. */
 export async function getClaimDocuments(claimId: string): Promise<ClaimDocumentsView> {
   const c = await request<any>(`/claims/${claimId}`, { claimId });

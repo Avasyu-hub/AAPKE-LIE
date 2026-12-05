@@ -638,3 +638,8 @@ html, body {
     scroll-behavior: auto !important;
   }
 }
+
+/* "Check again" button icon while the checks run */
+@keyframes alSpin { to { transform: rotate(360deg); } }
+.spin { animation: alSpin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
